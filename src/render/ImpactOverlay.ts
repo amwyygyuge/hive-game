@@ -2,21 +2,29 @@ import { Camera, Vector3 } from 'three';
 import type { GameEvent } from '../contracts';
 
 const FEEDBACK={capacity:28,lifetime:0.65,rise:48} as const;
-interface Label {node:HTMLSpanElement;life:number;x:number;z:number;isKill:boolean}
+interface Label {node:HTMLSpanElement;life:number;x:number;z:number;key:string;damage:number;isArmored:boolean;isCritical:boolean;isLethal:boolean}
 
 export class ImpactOverlay {
   private readonly labels:Label[];
   private readonly vector=new Vector3();
+  private readonly marker=document.createElement('span');
   private cursor=0;
+  private markerLife=0;
+  private readonly pointer={x:0,y:0};
+  private readonly lifecycle=new AbortController();
   constructor(private readonly container:HTMLElement) {
     this.labels=Array.from({length:FEEDBACK.capacity},()=>{
       const node=document.createElement('span');node.className='world-impact';node.setAttribute('aria-hidden','true');node.hidden=true;container.append(node);
-      return {node,life:0,x:0,z:0,isKill:false};
+      return {node,life:0,x:0,z:0,key:'',damage:0,isArmored:false,isCritical:false,isLethal:false};
     });
+    this.marker.className='hit-marker';this.marker.hidden=true;this.marker.setAttribute('aria-hidden','true');container.append(this.marker);
+    window.addEventListener('pointermove',event=>{this.pointer.x=event.clientX;this.pointer.y=event.clientY;},{signal:this.lifecycle.signal});
   }
 
   update(camera:Camera,args:{dt:number;events:readonly GameEvent[]}):void {
     for(const event of args.events) this.consume(event);
+    this.markerLife=Math.max(0,this.markerLife-args.dt);this.marker.hidden=this.markerLife===0;
+    this.marker.style.transform=`translate(${this.pointer.x}px,${this.pointer.y}px)`;
     for(const label of this.labels) {
       label.life=Math.max(0,label.life-args.dt);label.node.hidden=label.life===0;
       if(label.life===0) continue;
@@ -29,12 +37,22 @@ export class ImpactOverlay {
 
   private consume(event:GameEvent):void {
     if(event.type!=='hit'&&event.type!=='execute') return;
-    const label=this.labels[this.cursor++%FEEDBACK.capacity];
-    label.x=event.x;label.z=event.z;label.life=FEEDBACK.lifetime;
-    label.node.textContent=event.type==='execute'?'处决 +8 HP':`${Math.round(event.value??0)}`;
-    label.node.classList.toggle('execution',event.type==='execute');
-    label.node.classList.toggle('armored',event.kind==='crab'&&(event.value??0)<5);
+    const key=`${event.shotId}:${event.targetId}`;
+    const existing=event.hit?this.labels.find(label=>label.life>0&&label.key===key):undefined;
+    const label=existing??this.labels[this.cursor++%FEEDBACK.capacity];
+    label.key=key;label.x=event.x;label.z=event.z;label.life=FEEDBACK.lifetime;
+    label.damage=(existing?label.damage:0)+(event.hit?.damage??event.value??0);
+    label.isCritical=Boolean(event.hit?.isCritical)||(Boolean(existing)&&label.isCritical);
+    label.isArmored=Boolean(event.hit?.isArmored)&&(!existing||label.isArmored);
+    label.isLethal=Boolean(event.hit?.isLethal)||(Boolean(existing)&&label.isLethal);
+    const prefix=label.isArmored?'护甲 ':label.isCritical?'暴击 ':'';
+    label.node.textContent=event.type==='execute'?'处决 +8 HP':`${prefix}${Math.round(label.damage)}${label.isLethal?' 击杀':''}`;
+    label.node.classList.toggle('execution',event.type==='execute');label.node.classList.toggle('armored',label.isArmored);
+    label.node.classList.toggle('critical',label.isCritical);label.node.classList.toggle('lethal',label.isLethal);
+    this.markerLife=0.15;this.marker.textContent=label.isArmored?'◇':'×';
+    this.marker.dataset.kind=label.isLethal?'kill':label.isCritical?'critical':label.isArmored?'armor':'normal';
   }
 
-  dispose():void {for(const label of this.labels) label.node.remove();}
+  reset():void {for(const label of this.labels) {label.life=0;label.node.hidden=true;}this.markerLife=0;this.marker.hidden=true;}
+  dispose():void {this.lifecycle.abort();this.marker.remove();for(const label of this.labels) label.node.remove();}
 }

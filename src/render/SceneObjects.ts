@@ -1,4 +1,4 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, PointLight, RingGeometry, SphereGeometry } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, PointLight, RingGeometry, SphereGeometry } from 'three';
 import type { GameSnapshot, HazardView } from '../contracts';
 import { AssetLibrary, type ModelInstance } from './AssetLibrary';
 import { MODEL } from './config';
@@ -12,7 +12,9 @@ export class SceneObjects {
   private readonly items=new Map<number,Item>();
   private readonly hazards=new Map<number,Mesh>();
   private readonly pickupGeometry=new SphereGeometry(0.13,6,4);
-  private readonly hazardGeometry=new PlaneGeometry(2,2);
+  private readonly decorations:ModelInstance[]=[];
+  private readonly usedItems=new Set<number>();
+  private readonly usedHazards=new Set<number>();
   private readonly pickupMaterials={coin:new MeshBasicMaterial({color:0xe8c778}),ammo:new MeshBasicMaterial({color:0xa2dce6}),health:new MeshBasicMaterial({color:0xe68f83})};
   private readonly signalLights:PointLight[]=[];
 
@@ -23,13 +25,14 @@ export class SceneObjects {
     for(const decoration of snapshot.world.decorations) {
       if(decoration.model===MODEL.shop) continue;
       const model=assets.create(decoration.model);model.root.position.set(decoration.x,0,decoration.z);model.root.rotation.y=decoration.angle;model.root.scale.multiplyScalar(decoration.scale);
+      this.decorations.push(model);
       model.root.userData.isDecoration=true;
       this.group.add(model.root);
     }
   }
 
   update(snapshot:GameSnapshot):void {
-    const used=new Set<number>();
+    const used=this.usedItems;used.clear();
     for(const battery of snapshot.batteries) {
       used.add(battery.id);
       const item=this.obtain(battery.id,MODEL.battery);
@@ -63,14 +66,14 @@ export class SceneObjects {
   }
 
   private updateHazards(snapshot:GameSnapshot):void {
-    const used=new Set<number>();
+    const used=this.usedHazards;used.clear();
     for(const hazard of snapshot.hazards) {
       used.add(hazard.id);
       const mesh=this.obtainHazard(hazard);
       mesh.position.set(hazard.x,0.07,hazard.z);mesh.scale.set(hazard.radius,hazard.radius,1);
       const material=mesh.material as MeshBasicMaterial;
       material.color.set(POOL_COLORS[hazard.kind]);
-      material.opacity=hazard.kind==='warning'?0.35+Math.sin(snapshot.elapsed*16)*0.2:0.35;
+      material.opacity=hazard.kind==='warning'?0.35+Math.sin(snapshot.time.worldElapsed*16)*0.2:0.35;
     }
     for(const [id,mesh] of this.hazards) {
       if(used.has(id)) continue;
@@ -86,11 +89,16 @@ export class SceneObjects {
     mesh.rotation.x=-Math.PI/2;this.hazards.set(hazard.id,mesh);this.group.add(mesh);return mesh;
   }
 
+  reset():void {
+    for(const item of this.items.values()) {item.model?.dispose();item.group.removeFromParent();}
+    for(const mesh of this.hazards.values()) {mesh.removeFromParent();mesh.geometry.dispose();(mesh.material as MeshBasicMaterial).dispose();}
+    this.items.clear();this.hazards.clear();this.usedItems.clear();this.usedHazards.clear();
+  }
+
   dispose():void {
-    for(const item of this.items.values()) item.model?.dispose();
-    this.items.clear();this.pickupGeometry.dispose();this.hazardGeometry.dispose();
-    Object.values(this.pickupMaterials).forEach(material=>material.dispose());
-    for(const mesh of this.hazards.values()) {mesh.geometry.dispose();(mesh.material as MeshBasicMaterial).dispose();}
-    this.hazards.clear();this.group.removeFromParent();
+    this.reset();
+    for(const model of this.decorations) model.dispose();
+    this.pickupGeometry.dispose();Object.values(this.pickupMaterials).forEach(material=>material.dispose());
+    this.group.removeFromParent();
   }
 }

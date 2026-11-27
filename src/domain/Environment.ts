@@ -1,4 +1,4 @@
-import type { HazardView, PropView, Vec2 } from '../contracts';
+import type { AttackIdentity, HazardView, PropView, Vec2 } from '../contracts';
 import type { Run } from './Run';
 import type { Enemy } from './entities';
 import { RULES } from './config';
@@ -71,11 +71,13 @@ export class Environment {
     }
   }
 
-  explode(args:Vec2 & {radius:number;enemy:number;player:number}):void {
-    this.run.emit({type:'explosion',x:args.x,z:args.z,value:args.radius});
-    const targets=this.run.enemies.filter(enemy=>!enemy.isDead&&distance(enemy,args)<=args.radius+enemy.radius);
+  explode(args:Vec2 & {radius:number;enemy:number;player:number;attack?:AttackIdentity}):void {
+    const attack=args.attack??{sourceId:0,shotId:this.run.nextId(),isCritical:false};
+    this.run.emit({type:'explosion',x:args.x,z:args.z,value:args.radius,sourceId:attack.sourceId,shotId:attack.shotId,weapon:attack.weapon});
+    const targets:Enemy[]=[];
+    this.run.spatial.queryCircle(args,{radius:args.radius+3,output:targets});
     for (const enemy of targets) {
-      if (this.run.world.visible(args,enemy)) this.run.combat.damage.hit({enemy,amount:args.enemy,point:args,ignoresArmor:true});
+      if (!enemy.isDead&&distance(enemy,args)<=args.radius+enemy.radius&&this.run.world.visible(args,enemy)) this.run.combat.damage.hit({enemy,amount:args.enemy,point:args,ignoresArmor:true,attack});
     }
     if (distance(this.run.player,args)<=args.radius&&this.run.world.visible(args,this.run.player)) this.run.combat.damage.hurtPlayer({amount:args.player,from:args});
     for (const prop of this.run.props) {

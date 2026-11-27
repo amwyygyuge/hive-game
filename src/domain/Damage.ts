@@ -1,29 +1,32 @@
 import type { Enemy } from './entities';
 import type { Run } from './Run';
-import type { Vec2 } from '../contracts';
+import type { AttackIdentity, HitPart, HitResult, Vec2 } from '../contracts';
 import { ENEMY_SPECS, RULES } from './config';
 import { angleDelta, angleTo, direction, distance } from './math';
 
 const PART_ARC = 0.55;
 const REWARD = { eliteGold: 10, eliteXp: 15, knockback: 0.25, vulnerableSlow: 0.5 } as const;
 const SEVERABLE: Partial<Record<Enemy['kind'], boolean>> = { centipede:true, crab:true, spider:true, corpseSpider:true, beetle:true, wasp:true, mantis:true };
+const PARTS:Partial<Record<Enemy['kind'],HitPart>>={centipede:'segment',crab:'leg',spider:'abdomen',corpseSpider:'abdomen',beetle:'horn',wasp:'wing',mantis:'arm'};
 
 export class Damage {
   constructor(private readonly run: Run) {}
 
-  hit(args: { enemy: Enemy; amount: number; point: Vec2; ignoresArmor?: boolean }): void {
+  hit(args: { enemy: Enemy; amount: number; point: Vec2; ignoresArmor?: boolean;attack?:AttackIdentity }): void {
     const { enemy, amount, point } = args;
     if (enemy.isDead || !enemy.isVulnerable) return;
     const relative = Math.abs(angleDelta(angleTo(enemy, point), enemy.angle));
     const isArmored = enemy.kind === 'crab' && !enemy.isSevered && relative < RULES.frontArc && !args.ignoresArmor;
-    const damage = amount * (isArmored ? RULES.armorScale : 1);
-    enemy.hp = Math.max(0, enemy.hp - damage);
-    enemy.aggro = true;
-    this.run.emit({type:'hit',x:enemy.x,z:enemy.z,kind:enemy.kind,value:damage});
-    this.knockBack(enemy,point);
-    this.strikePart({ enemy, point, amount: damage });
+    const damage = Math.min(enemy.hp,Math.max(0,amount)*(isArmored ? RULES.armorScale : 1));
+    const attack=args.attack??{sourceId:0,shotId:this.run.nextId(),isCritical:false};
+    const part=this.getPart(enemy,point);
+    enemy.hp-=damage;enemy.aggro=true;
+    this.strikePart({enemy,amount:damage,part,attack});
+    const hit:HitResult={sourceId:attack.sourceId,shotId:attack.shotId,weapon:attack.weapon,isCritical:attack.isCritical,targetId:enemy.id,part,isArmored,isLethal:enemy.hp<=0,damage};
+    this.run.emit({type:'hit',x:enemy.x,z:enemy.z,kind:enemy.kind,value:damage,sourceId:attack.sourceId,targetId:enemy.id,shotId:attack.shotId,weapon:attack.weapon,hit});
+    this.knockBack(enemy,point);this.run.indexEnemy(enemy);
     enemy.isExecutable = enemy.isSevered || enemy.hp / enemy.maxHp <= RULES.executionThreshold;
-    if (enemy.hp <= 0) this.kill(enemy);
+    if (enemy.hp <= 0) this.kill(enemy,{attack});
   }
 
   private knockBack(enemy:Enemy,point:Vec2):void {
@@ -32,18 +35,21 @@ export class Damage {
     this.run.world.move({body:enemy,delta:{x:away.x*REWARD.knockback,z:away.z*REWARD.knockback},radius:enemy.radius});
   }
 
-  private strikePart(args: { enemy: Enemy; point: Vec2; amount: number }): void {
-    const { enemy, point, amount } = args;
-    if (!SEVERABLE[enemy.kind] || enemy.isSevered) return;
-    const offset = Math.abs(angleDelta(angleTo(enemy, point), enemy.angle));
-    const isPartHit = enemy.kind === 'beetle' ? offset < PART_ARC : offset > PART_ARC;
-    if (!isPartHit) return;
+  private getPart(enemy:Enemy,point:Vec2):HitPart {
+    if(!SEVERABLE[enemy.kind]||enemy.isSevered) return 'body';
+    const offset=Math.abs(angleDelta(angleTo(enemy,point),enemy.angle));
+    return (enemy.kind==='beetle'?offset<PART_ARC:offset>PART_ARC)?(PARTS[enemy.kind]??'body'):'body';
+  }
+
+  private strikePart(args: { enemy: Enemy;amount:number;part:HitPart;attack:AttackIdentity }): void {
+    const {enemy,amount,part,attack}=args;
+    if(part==='body') return;
     enemy.partHp = Math.max(0, enemy.partHp - amount);
     if (enemy.partHp > 0) return;
     enemy.isSevered = true;
     enemy.stun = REWARD.vulnerableSlow;
     enemy.enter('severed');
-    this.run.emit({ type: 'sever', x: enemy.x, z: enemy.z, kind: enemy.kind });
+    this.run.emit({ type: 'sever', x: enemy.x, z: enemy.z, kind: enemy.kind,targetId:enemy.id,sourceId:attack.sourceId,shotId:attack.shotId });
     switch (enemy.kind) {
       case 'centipede': this.splitCentipede(enemy); break;
       case 'crab': enemy.speed *= REWARD.vulnerableSlow; break;
@@ -66,12 +72,13 @@ export class Damage {
     enemy.radius *= REWARD.vulnerableSlow;
   }
 
-  kill(enemy: Enemy, options: { silent?: boolean } = {}): void {
+  kill(enemy: Enemy, options: { silent?: boolean;attack?:AttackIdentity } = {}): void {
     if (enemy.isDead) return;
     enemy.hp = 0;
     enemy.isDead = true;
     enemy.isExecutable = false;
     enemy.enter('dead');
+    this.run.spatial.remove(enemy.id);
     this.run.progression.kill();
     const spec = ENEMY_SPECS[enemy.kind];
     this.run.progression.gainXp(enemy.isElite ? REWARD.eliteXp : spec.xp);
@@ -79,7 +86,7 @@ export class Damage {
     const gold = Math.round(this.run.random.integer(...spec.gold) * (enemy.isElite ? REWARD.eliteGold : 1) * p.multiplier * (1 + 0.1 * p.stacks.greed));
     this.run.progression.drop({ x:enemy.x, z:enemy.z, kind:'coin', value:gold });
     this.dropSupplies(enemy);
-    this.run.emit({type:'kill',x:enemy.x,z:enemy.z,kind:enemy.kind,value:gold});
+    this.run.emit({type:'kill',x:enemy.x,z:enemy.z,kind:enemy.kind,value:gold,targetId:enemy.id,sourceId:options.attack?.sourceId??0,shotId:options.attack?.shotId,weapon:options.attack?.weapon});
     if(enemy.kind==='parasite') this.run.player.isParasitized=this.run.enemies.some(other=>!other.isDead&&other.kind==='parasite'&&other.state==='latched');
     if (enemy.kind === 'aphid' && !options.silent) this.run.environment.acidExplosion(enemy);
   }
@@ -107,6 +114,7 @@ export class Damage {
 
   contact(enemy: Enemy, reach = enemy.radius + RULES.playerRadius): void {
     if (distance(enemy, this.run.player) > reach || enemy.cooldown > 0 || !this.run.world.visible(enemy,this.run.player)) return;
+    this.run.emit({type:'enemyAttack',x:enemy.x,z:enemy.z,kind:enemy.kind,sourceId:enemy.id,targetId:0,state:enemy.state});
     this.hurtPlayer({amount:enemy.damage,from:enemy});
     enemy.cooldown = 1;
   }

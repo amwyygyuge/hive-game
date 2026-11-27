@@ -1,6 +1,11 @@
 export type Vec2 = { x: number; z: number };
 export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'pulse' | 'rocket';
 export type EnemyKind = 'bug' | 'aphid' | 'parasite' | 'centipede' | 'queen' | 'cocoon' | 'spider' | 'corpseSpider' | 'wasp' | 'bat' | 'mantis' | 'crab' | 'beetle' | 'raptor' | 'moth' | 'ghoul' | 'jellyfish' | 'mimic' | 'eel' | 'worm' | 'slug';
+export type EnemyState = 'idle' | 'chase' | 'underground' | 'hidden' | 'feigning' | 'dormant' | 'revealed' | 'disguised' | 'severed' | 'dead' | 'swelling' | 'latched' | 'hatching' | 'hatched' | 'leapWarning' | 'leaping' | 'chargeWarning' | 'charging' | 'stunned' | 'diving' | 'circling' | 'eelWarning' | 'striking' | 'retracting' | 'warning' | 'exposed';
+export type DeepReadonly<T> = T extends readonly (infer U)[] ? readonly DeepReadonly<U>[] : T extends object ? {readonly [K in keyof T]:DeepReadonly<T[K]>} : T;
+export interface Pose extends Vec2 {angle:number}
+export interface TimeView {tick:number;worldElapsed:number;worldScale:number;playerDelta:number;worldDelta:number}
+export interface FrameTiming {realDelta:number;playerDelta:number;worldDelta:number;alpha:number;isPaused:boolean}
 export type RunPhase = 'ready' | 'playing' | 'upgrade' | 'paused' | 'won' | 'lost';
 export type GatePhase = 'locked' | 'opening' | 'open';
 export type UpgradeId = 'health' | 'damage' | 'fireRate' | 'speed' | 'reload' | 'critical' | 'dash' | 'pickup' | 'regeneration' | 'flashlight' | 'nightVision' | 'quiet' | 'heartbeat' | 'greed' | 'learning';
@@ -12,12 +17,12 @@ export interface PlayerView extends Vec2 {
   reloadRemaining: number; dashRemaining: number; invulnerable: number;
   combo: number; multiplier: number; adrenaline: number; slowRemaining: number;
   flashlightRange: number; nightVision: boolean; heartbeat: boolean; silenced: boolean;
-  isMoving: boolean; isParasitized: boolean; ownedWeapons: WeaponId[];
+  isMoving: boolean; isParasitized: boolean; ownedWeapons: readonly WeaponId[]; previous:Pose;
 }
 export interface EnemyView extends Vec2 {
   id: number; kind: EnemyKind; angle: number; hp: number; maxHp: number; radius: number;
-  state: string; stateTime: number; isElite: boolean; isDead: boolean; isVulnerable: boolean;
-  isExecutable: boolean; isSevered: boolean; partHp: number; target: Vec2;
+  state: EnemyState; stateTime: number; isElite: boolean; isDead: boolean; isVulnerable: boolean;
+  isExecutable: boolean; isSevered: boolean; partHp: number; target: Vec2; previous:Pose;
 }
 export interface ProjectileView extends Vec2 { id: number; previous: Vec2; angle: number; radius: number; isEnemy: boolean; isRocket: boolean; life: number }
 export interface PickupView extends Vec2 { id: number; kind: 'coin' | 'ammo' | 'health'; value: number }
@@ -28,20 +33,24 @@ export interface WallView extends Vec2 { width: number; depth: number; height: n
 export interface RegionView extends Vec2 { id: number; name: string; subtitle: string; width: number; depth: number; tier: number }
 export interface Decoration extends Vec2 { model: string; angle: number; scale: number }
 export interface WorldLayout { width: number; depth: number; spawn: Vec2; shop: Vec2; gate: Vec2; exit: Vec2; walls: WallView[]; regions: RegionView[]; decorations: Decoration[] }
-export interface GameSnapshot {
-  phase: RunPhase; elapsed: number; seed: number; player: PlayerView;
+export interface GameState {
+  phase: RunPhase; elapsed: number; seed: number; player: PlayerView; runId:number; time:TimeView;
   enemies: EnemyView[]; projectiles: ProjectileView[]; pickups: PickupView[];
   batteries: BatteryView[]; hazards: HazardView[]; props: PropView[];
   batteriesCollected: number; gatePhase: GatePhase; gateRemaining: number;
   upgradeOptions: UpgradeOption[]; isShopOpen: boolean; message: string;
   regionName: string; world: WorldLayout;
 }
+export type GameSnapshot = DeepReadonly<GameState>;
 export interface InputFrame { moveX: number; moveZ: number; aim: Vec2; isFiring: boolean; dash: boolean; reload: boolean; interact: boolean; execute: boolean; adrenaline: boolean }
 export type GameAction =
   | { type: 'start' | 'restart' | 'pause' | 'resume' | 'closeShop' }
   | { type: 'upgrade'; id: UpgradeId }
   | { type: 'buy'; id: WeaponId | 'silencer' | 'ammo' | 'health' }
   | { type: 'equip'; id: WeaponId };
-export type GameEventType = 'shot' | 'hit' | 'kill' | 'hurt' | 'reload' | 'empty' | 'pickup' | 'battery' | 'gate' | 'win' | 'death' | 'upgrade' | 'purchase' | 'dash' | 'execute' | 'adrenaline' | 'explosion' | 'sever' | 'enemyCue' | 'step' | 'combo';
-export interface GameEvent extends Vec2 { type: GameEventType; kind?: EnemyKind; weapon?: WeaponId; value?: number; angle?: number; silenced?: boolean }
+export type GameEventType = 'shot' | 'hit' | 'kill' | 'hurt' | 'reload' | 'empty' | 'pickup' | 'battery' | 'gate' | 'win' | 'death' | 'upgrade' | 'purchase' | 'dash' | 'execute' | 'adrenaline' | 'explosion' | 'sever' | 'enemyCue' | 'enemyWarning' | 'enemyAttack' | 'step' | 'combo';
+export type HitPart = 'body' | 'segment' | 'leg' | 'abdomen' | 'horn' | 'wing' | 'arm';
+export interface AttackIdentity {sourceId:number;shotId:number;weapon?:WeaponId;isCritical:boolean}
+export interface HitResult extends AttackIdentity {targetId:number;part:HitPart;isArmored:boolean;isLethal:boolean;damage:number}
+export interface GameEvent extends Vec2 { type: GameEventType; kind?: EnemyKind; weapon?: WeaponId; value?: number; angle?: number; silenced?: boolean; sourceId?:number;targetId?:number;shotId?:number;hit?:Readonly<HitResult>;state?:EnemyState }
 export interface AudioLevels { music: number; effects: number; ambience: number; isMuted: boolean }

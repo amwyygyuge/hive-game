@@ -22,6 +22,7 @@ pnpm check
 pnpm test
 pnpm build
 pnpm preview
+pnpm bench # 120 目标 / 1000 局部射线 / 120 模拟步的小规模基准
 ```
 
 - 包管理器用 pnpm，提交锁文件，不混用 npm/yarn。
@@ -34,26 +35,31 @@ pnpm preview
 
 ```mermaid
 flowchart TD
-  Browser[键盘 / 鼠标 / 页面生命周期] --> Input[InputController]
-  Input --> App[GameApplication]
-  UI[GameHud / TacticalMap] -->|GameAction| App
-  App -->|固定 60Hz InputFrame| Session[GameSession]
-  Session --> Rules[领域规则 / 敌人策略 / 碰撞 / 地图]
-  Session -->|GameSnapshot + GameEvent| App
-  App --> Render[GameRenderer / Three.js]
-  App --> Audio[AudioDirector / Web Audio]
-  App --> UI
-  GLB[本地调参 GLB] --> Render
+  Input[InputController / Preferences] --> App[GameApplication]
+  Replay[ReplayRecorder 开发录制] --> App
+  Clock[GameClock 固定步长与插值 alpha] --> App
+  App --> Session[GameSession / Run]
+  Session --> Space[SpatialIndex / NavigationService]
+  Session --> Snapshot[深只读 GameSnapshot]
+  Session --> Batch[EventBatch 按射击与目标聚合]
+  Snapshot --> Renderer[GameRenderer / Three.js]
+  Batch --> Feedback[WeaponFeedback / ImpactOverlay]
+  Feedback --> Renderer
+  Snapshot --> HUD[GameHud / TacticalMap]
+  Batch --> Audio[AudioDirector]
+  Snapshot --> Audio
+  Assets[AssetManager / AssetLibrary] --> Renderer
+  Renderer --> Corpses[CorpseManager / DebrisPool]
 ```
 
 ### 领域约束
 
 - `GameSession` 是一局游戏的聚合边界：死亡、升级、经济和撤离必须通过它进入，不让 HUD 直接加钱、扣血或收电池。
 - `GameAction` 用于离散菜单命令；`InputFrame` 用于持续输入与单次操作。
-- 快照作为观察接口使用，不允许渲染层、音频层、界面层回写。当前契约中的数组并不是深冻结对象；不要把类型上的可写性当成修改授权。
+- `GameState` 是领域内部可变状态；`GameSnapshot = DeepReadonly<GameState>` 是对外深只读契约，包括数组。类型层阻止消费者回写，但不做每帧深拷贝或递归冻结；不要通过类型断言绕过约束。
 - 同一批事件先取出一次，再交给渲染和音频。不能让两个消费者分别 `drainEvents()`，否则第二个消费者收不到事件。
 - 坐标采用 X/Z 地面、Y 高度，角度为 `atan2(dx, dz)`，零角朝 +Z。
-- `GameApplication` 使用固定 1/60 秒步长；每帧累计真实时间并设上限，避免从后台恢复时补跑数分钟。冲刺、交互等单次按键仅在第一个模拟步消费。
+- `GameClock` 提供固定 1/60 秒模拟步和插值 alpha，每帧最多六步；丢弃的过量时间进入诊断。`Run.snapshot.time` 分开玩家时间与慢动作世界时间。渲染位置 / 朝向插值，怪物动画、危险区及碎片使用世界时间；撤离按未缩放的有效游玩时间推进。
 - 失焦或隐藏标签页会清除输入并暂停，避免回到页面时仍在开火或移动。恢复必须由用户主动操作。
 
 ```mermaid
@@ -94,7 +100,7 @@ stateDiagram-v2
 - 骨骼模型实例必须独立克隆骨架，再绑定自己的 `AnimationMixer`。不能用普通 `Object3D.clone()` 共享同一个动画骨架。
 - 道具视觉和碰撞分开定义：新增实体障碍物必须同时配置碰撞；纯装饰不能挡住必经路线。
 - 模型攻击/死亡片段不足，不要拿移动动画是否结束作为伤害结算依据。
-- 尸体保留；短期粒子必须回收。后续扩大地图时先做尸体批处理、远处动画休眠与空间索引，不要先删除尸体以掩盖性能问题。
+- `CorpseManager` 按物种 / 断肢状态烘焙冻结几何，并以 32 个实例一页保留尸体；死亡后释放活动模型材质、骨架和 Mixer。相同类型尸体共享冻结姿态，是批处理的明确取舍。弹壳和碎片另走 160 槽对象池。扩大单局内容前仍需测量 draw calls 和实例页数量。
 - 不把备用章鱼、备用织网蛛或所有地表楼宇强塞进地下地图；素材库存不等于必须出场清单。
 
 ## 6. 音频接入约束
@@ -177,16 +183,21 @@ stateDiagram-v2
 | `src/domain/Director.ts` | 固定遭遇、区域刷怪、进度强化、精英与撤离围攻 |
 | `src/domain/Objectives.ts` | 两块探索电池、三个巢母守卫、双 Boss、假电池、安装与撤离 |
 | `src/domain/Progression.ts` | 经验、加权不重复三选一、层数限制、拾取、连杀与肾上腺素 |
-| `src/render/AssetLibrary.ts` | 本地模型 URL、并行加载、独立骨架 / 材质克隆与释放 |
-| `src/render/ActorView.ts` | 动画、右手挂枪、后坐、跳扑 / 俯冲表现、受击闪白、断肢骨骼缩放、尸体 |
+| `src/render/AssetLibrary.ts` | 出生区模型优先、其余后台预载、临近资源就绪屏障、可重试缓存、独立实例释放 |
+| `src/render/ActorView.ts` / `ArmAim.ts` | 玩家 / 敌人插值、统一枪口挂点、双臂握持 IK、后坐、攻击 / 断肢表现 |
 | `src/render/World.ts` / `SceneObjects.ts` | 地面 / 墙体、分区灯、补给 / 闸门、道具 / 电池 / 危险区域 |
 | `src/render/Lighting.ts` / `MaterialEffects.ts` | 手电、阴影、火光、断电、近景墙遮挡处理、夜视轮廓 |
-| `src/render/CombatEffects.ts` / `ImpactOverlay.ts` | 粒子池、弹道、弹壳色碎粒、持久血迹、实际伤害数字与处决文字 |
-| `src/audio/AudioDirector.ts` | 解锁、一次性合成、状态驱动混音、暂停 / 恢复、资源生命周期 |
+| `src/render/CombatEffects.ts` / `ImpactOverlay.ts` / `DebrisPool.ts` | 弹道、血液、弹壳、断肢碎片、持久血迹、按真实命中结果合并浮字与命中标记 |
+| `src/audio/AudioDirector.ts` | 外部素材优先、缺失键合成、状态驱动混音、暂停 / 恢复、资源生命周期 |
 | `src/audio/MusicScore.ts` | 六个基础 stem 与暖垫 / Boss / 狂暴替代层，90 BPM 同步循环 |
 | `src/audio/Soundscape.ts` / `SpatialPlayer.ts` | 环境循环、方位心跳、距离衰减、墙 / 关闭门低通、声部上限 |
 | `src/audio/ActionRecipes.ts` / `SystemRecipes.ts` | 五枪 / 消音 / 换弹、所有怪物的合成拟音与系统反馈 |
 | `src/ui/GameHud.ts` | 中文 HUD、商店、三选一、暂停、结算、Boss 血量与可攻击窗口提示 |
+| `src/app/GameClock.ts` / `PerformanceMonitor.ts` | 玩家与世界时间、暂停插值边界、模拟 / 渲染 / 音频 CPU 耗时滚动统计 |
+| `src/domain/SpatialIndex.ts` / `NavigationService.ts` | 四米网格 broad phase、体型净空流场、12 项目标 LRU 缓存与动态门失效 |
+| `src/app/AssetManager.ts` | 并发单次加载、失败重试、取消、资源唯一释放 |
+| `src/app/Preferences.ts` / `src/ui/PreferencePanel.ts` | 音量、画质、震动、自定义按键及本地持久化 |
+| `src/dev/DevelopmentTools.ts` / `DebugOverlay.ts` | 固定种子战斗场、输入录制回放、碰撞 / 枪口 / 路径 / 命中可视化、资源基线与图形故障注入 |
 
 ### 敌人行为定位
 
@@ -214,13 +225,15 @@ stateDiagram-v2
 
 ### 射击反馈契约
 
-- `shot` 是开火事实，携带武器、位置、方向和消音状态；渲染和音效都消费同一事件。
-- `hit.value` 必须是护甲结算后的真实伤害。浮字和击中甲壳的音效不显示未减伤的面板数值。
+- `shot` 的位置来自 `WeaponGeometry.getMuzzle()`，与武器长度、挂点、弹道起点共用参数；枪管抵墙时仍检测玩家到枪口的线段，不能隔墙生出子弹。
+- `hit.hit` 携带 `sourceId`、`targetId`、`shotId`、`part`、`isArmored`、`isCritical`、`isLethal` 和 `damage`。伤害为减伤后、最多扣掉剩余 HP 的实际值；闪白按 `targetId` 查找，不再使用附近第一个模型猜目标。
 - `sever` / `kill` / `execute` 分开，处决反馈不意味着可以再发一次击杀奖励。
 - 后坐和震动按武器区分，火箭 / 霰弹较强。系统开启 reduced motion 时关闭镜头震动。
-- 第一次点击开始会等待合成音频就绪后才推进游戏，避免第一轮枪声丢失。
+- 第一次开始等待音频资源就绪；有外部 OGG 的键不再先做合成。未交付的键使用既有合成配乐 / 拟音，失败的外部键保留明确错误记录。
 - 当前肢解采用骨骼缩放与粒子表现，不是运行时网格布尔切割；所有对应骨骼名已从本地 GLB 元数据检查。
-- 击杀 / 处决有 35 / 65 ms 表现层 hit-stop：暂停提交 WebGL 新画面，不暂停领域模拟、输入或闸门计时。配合即时浮字、受击闪白、位移、碎粒、血迹和声响形成反馈。
+- `WeaponFeedback` 的击杀 / 处决停顿为 35 / 65 ms，随后至少 120 ms 冷却，同一帧和连续击杀不得延长当前停顿。只暂停提交画面，不暂停领域模拟和计时。震动按距离衰减并限制最大幅度；关闭震动或系统 reduced motion 时关闭镜头震动与停顿。
+- `EventBatch` 按 `shotId + targetId` 合并同帧弹丸命中；浮字继续合并短时间跨帧的同组命中。不同目标绝不合并。标记明确区分普通、护甲、暴击、击杀。
+- `enemyWarning` 描述攻击前预警；`enemyAttack` 描述攻击发生；`enemyCue` 保留一般身体提示。沙虫出土使用独立攻击事件，不再重复播放两秒预警。
 
 ## 10. 正式音频替换示例
 
@@ -229,8 +242,8 @@ stateDiagram-v2
 ```ts
 const audio = new AudioDirector({
   manifest: {
-    loops: { drone: '/audio/drone.ogg', pulse: '/audio/pulse.ogg' },
-    effects: { 'gun.pistol': '/audio/pistol.ogg', 'alert.worm': '/audio/worm-warning.ogg' },
+    loops: { drone: '/audio/music/drone.ogg', pulse: '/audio/music/pulse.ogg' },
+    effects: { 'gun.pistol': '/audio/sfx/weapons/pistol-fire.ogg', 'alert.worm': '/audio/sfx/creatures/worm-alert.ogg' },
   },
 });
 ```
@@ -241,7 +254,7 @@ const audio = new AudioDirector({
 - `getDiagnostics()` 可查看当前音乐状态、上下文状态、活动循环、声部、替换错误和缓冲区大小。
 - 合成版采用 22.05 kHz 单声道缓冲，定位由实时 StereoPanner 完成；正式交付的 44.1 kHz OGG 经浏览器解码。它是 MVP 的制作取舍，不是需求书最终母带规格。
 
-## 11. 本次验证记录与边界
+## 11. 初始 MVP 验证记录（重构前）
 
 ### 已执行
 
@@ -258,7 +271,62 @@ const audio = new AudioDirector({
 - 没有逐种敌人、逐把枪做完整人工视听验收。霰弹 / 火箭规则和伤害反馈有测试，浏览器实际观察了手枪命中浮字、弹道、击杀与尸体。
 - 合成音频图、缓冲和状态切换已在浏览器运行；当前自动化环境没有替代戴耳机审音，正式混音仍需要实听。
 - 28 个测试不是性能认证。敌人存活上限为普通 110、撤离 150；导演巡逻上限 30，每个巢穴子代上限 6；尸体仍保留。扩大单局怪量之前，优先测量骨骼与尸体开销。
-- Vite 提示主 JS chunk 大于 500 KB；当前构建约 731 KB、gzip 约 201 KB，构建成功，未通过提高阈值隐藏警告。后续可按资源区域和 Three.js 边界拆包。
+- 初始交付时主 JS 约 731 KB、gzip 约 201 KB；重构后的拆包结果见下一节。构建警告没有被提高阈值隐藏。
 - 画风、程序化攻击和合成音频是可玩的 MVP 表现，不是最终美术 / 动画 / 拟音制作完成证明。
 
 交接原则：后续开发应在此可运行闭环上做内容扩充、手感和平衡迭代，不再另起一套会话、输入、渲染或声音管理器。
+
+## 12. 主引擎重构：当前开发与验证规则
+
+### 三个扩展边界
+
+1. **领域**：`Run` 拥有角色、空间索引和世界；碰撞是权威判定，导航与群体分离只能提出移动方向，不得直接绕开碰撞或瞬移脱困。空间索引只筛候选，最终仍做圆 / 线段 / 视线判定。
+2. **表现**：只读取快照和事件。`WeaponGeometry` 提供权威枪口参数，`ArmAim` 在移动动画之后求解双臂握持。尸体静态化不得删除用于目标、奖励或回放的领域记录。
+3. **生命周期**：共享 GLB 的几何 / 原材质由 `AssetManager` 唯一拥有；骨架 / 克隆材质由模型实例拥有；程序化地面、危险区、碎片与尸体模板由各自渲染组件拥有。不得再用全场景递归 dispose 共享资源来代替所有权。
+
+### 开发工具怎么用
+
+运行 `pnpm dev`，点击左上「开发工具」或按 F2。生产 `pnpm build && pnpm preview` 没有该面板，构建产物已检查不含战斗场 UI 与故障注入按钮文案。
+
+- **载入并录制战斗场**：选择种子、任意敌人、五种武器之一和数量；载入泵站试验场，暂停自然刷怪导演，只保留所选敌人。开发场生命 / 备弹用于测试，不是正式模式的数值。
+- **录制标准新局**：从固定种子的初始状态开始，记录每个固定模拟步的输入与其前面的菜单动作，不记录渲染帧或真实等待时间。
+- **停止录制 / 暂停 → 重放上次录制**：重建同一种子和场景再消费输入；结束时暂停。回放可导出 JSON 供定位问题。当前界面重放的是内存中录制，没有自动导入任意外部 JSON。
+- **碰撞 / 目标 / 噪音**：显示墙与门、敌人半径、枪口、攻击命中位置、目标连线；导航路径从实际净空流场读取。路径诊断限制最近八个目标并低频刷新，避免调试界面主导帧耗时。
+- **记录资源基线**：记录模型实例、几何、纹理、尸体页、声部和耗时统计；比较重复重开后数量是否稳定。
+- **测试图形上下文丢失**：通过真实 `WEBGL_lose_context` 扩展触发丢失，再操作恢复按钮。没有直接伪造成功状态；扩展句柄必须在上下文正常时缓存，因为丢失后 `getExtension` 可返回 null。
+
+右上「设置」在开发与生产模式都可使用：画质高 / 低、镜头震动与停顿、九项键位。Esc / Tab / 数字 1–5 为保留键，重复键位会提示冲突。音频三路音量与总静音使用原「声音」面板，统一存入 `hive.preferences.v1`。本地存储损坏或不可写不应阻止启动。
+
+### 时钟、回放与重开不变量
+
+- `GameClock.frame()` 的 `playerDelta` / `worldDelta` 在暂停和升级时为零；worldDelta 跟随 0.35 慢动作倍率。朝向插值走最短角弧，越过 ±π 时不能整圈旋转。
+- `runId` 是会话内单调递增的局标识，用来可靠清理渲染 / 音频，不能只通过 elapsed 是否变小判断重开。
+- 每次重建种子局都重置领域实体 ID 序列；同种子输入可复现实体、弹道和事件。`runId` 本身用于生命周期，不用作随机数来源。
+- 资源未就绪时暂停模拟并显示文件加载进度；不能让模型尚不可见的敌人继续攻击。后台预载失败记录在诊断中，真正进入相关场景时走可操作重试。
+- 图形丢失时清除输入并暂停。恢复编译完成后提示用户返回菜单，由用户主动继续，不在恢复回调中偷偷推进战斗。
+
+### 当前验证
+
+- `pnpm test`：49 / 49 通过，覆盖原玩法与新增空间查询、净空 / 门失效、真实命中身份、弹丸聚合、命中事件与弹丸可变状态隔离、枪管贴墙、时间插值、停顿限幅、确定性回放、资源重试 / 取消与设置持久化。
+- `pnpm build`：严格类型检查及生产构建通过。应用 JS 约 185 KB、Three.js 独立 chunk 约 580 KB；后者仍触发 500 KB 提醒，未掩盖该警告。
+- 浏览器实测五把枪各开火并扣弹；非火箭生成弹壳，火箭不生成弹壳。真实手枪击杀后活动骨骼模型减少，尸体转为静态实例页。
+- 浏览器录制 / 回放同一段移动输入：双方 tick=20，位置 x=1.2600000000000007、z=28，生命 / 弹药 / 击杀一致。
+- 改向上键为 Z 后实测移动，刷新后仍保留；低画质和关闭震动也保留。
+- 通过网络故障注入使 `base-commander.glb` 返回 HTTP 503，界面显示具体文件；解除故障后点击重试恢复至 ready。观察到核心加载已完成而后台仍有四项加载，未要求全模型阻塞首屏。
+- 真实 WebGL 丢失 / 恢复流程通过；第一次验证发现扩展句柄在丢失后不可重新获取，已修复为预先保存并复验。
+- 最终生产版本连续三次重开，模型实例均 48、几何体均 58、纹理均 17、尸体均 0、音频循环源均 19；该样本证明这些重开路径数量稳定，不等于已经验证所有浏览器的无限期内存稳定。
+- 生产页面无开发面板；构建包不含开发战斗场和故障注入按钮文本；正常生产战斗无运行时异常。
+- 最后一次源码修改后再次通过 49 项测试及构建；开发浏览器确认命中事件只含身份 / 部位 / 实际伤害等九个字段，不再泄漏弹丸 previous、life 等内部状态。三次手枪命中同一目标分别结算 12、12、6 点伤害，最后一次为致死，运行时异常列表为空。
+
+### 微型测量：不得扩大解释
+
+`pnpm bench` 固定种子构造 120 个目标、1000 条局部线段，两种方式都命中 126 次：
+
+| 查询方式 | CPU 时间 | 候选目标检查量 |
+|---|---:|---:|
+| 直接遍历 | 3.845 ms | 120000 |
+| 空间索引 | 0.954 ms | 1273 |
+
+同机单次示例，包含 JS 引擎状态和计时噪声，不代表整局 FPS 或所有输入的四倍提升。出生区 120 模拟步原微型基线约 3.53 ms，重构后约 4.59 ms；增加空间维护、群体规则与时间记录存在固定成本，不能宣称全部路径都变快。要优化大群遭遇应使用开发场与滚动 CPU 诊断，再比较同一输入录制。
+
+浏览器 CPU 诊断不测 GPU 完成时间，初始化 / 首次 shader 编译可能出现尖峰；不要把诊断均值当作最低帧率承诺。正式音乐文件尚未交付，当前没有声称完成新素材的耳机审音与解码验收。

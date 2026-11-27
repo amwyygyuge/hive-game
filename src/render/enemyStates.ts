@@ -1,29 +1,4 @@
-import type { EnemyKind, EnemyView } from '../contracts';
-
-export type EnemyPhase = 'idle' | 'move' | 'telegraph' | 'attack' | 'hidden' | 'dying';
-
-const HIDDEN_STATES = new Set(['underground', 'hidden']);
-const TELEGRAPH_STATES = new Set(['telegraph', 'windup', 'charge', 'leap']);
-const ATTACK_STATES = new Set(['attack', 'emerged', 'exposed', 'risen']);
-const MOVE_STATES = new Set(['chase', 'retracting']);
-const DORMANT_STATES = new Set(['dormant', 'feigning', 'stunned']);
-
-/** Classifies the domain's raw state string into a small set of visual phases shared by every enemy kind. */
-export function classifyPhase(enemy: EnemyView): EnemyPhase {
-  if (enemy.isDead || enemy.state === 'dead') return 'dying';
-  if (HIDDEN_STATES.has(enemy.state)) return 'hidden';
-  if (DORMANT_STATES.has(enemy.state)) return 'idle';
-  if (TELEGRAPH_STATES.has(enemy.state)) return 'telegraph';
-  if (ATTACK_STATES.has(enemy.state)) return 'attack';
-  if (MOVE_STATES.has(enemy.state)) return 'move';
-  return enemy.state === 'idle' ? 'idle' : 'move';
-}
-
-export const isMimicDisguised = (enemy: EnemyView): boolean => enemy.kind === 'mimic' && enemy.state !== 'attack' && enemy.state !== 'chase' && enemy.state !== 'dead';
-export const isCorpseSpiderDown = (enemy: EnemyView): boolean => enemy.kind === 'corpseSpider' && enemy.state === 'feigning';
-export const isWormUnderground = (enemy: EnemyView): boolean => enemy.kind === 'worm' && enemy.state === 'underground';
-export const isWormTelegraphing = (enemy: EnemyView): boolean => enemy.kind === 'worm' && enemy.state === 'telegraph';
-export const isEelHidden = (enemy: EnemyView): boolean => enemy.kind === 'eel' && enemy.state === 'hidden';
+import type { EnemyKind } from '../contracts';
 
 const CLIP_PRIORITY: Record<EnemyKind, readonly string[]> = {
   bug: ['Run', 'Walk', 'Idle'], aphid: ['Run', 'Walk', 'Idle'], parasite: ['Run', 'Walk', 'Idle'],

@@ -20,6 +20,8 @@ export class CombatEffects {
   private readonly scale=new Vector3();
   private particleCursor=0;
   private stainCursor=0;
+  private readonly upAxis=new Vector3(0,1,0);
+  private readonly shotColor=new Color();
   private regions:GameSnapshot['world']['regions']=[];
 
   constructor(scene:Scene,textures:ProceduralTextures) {
@@ -50,10 +52,10 @@ export class CombatEffects {
     }
   }
 
-  update(snapshot:GameSnapshot,args:{dt:number;events:readonly GameEvent[]}):void {
+  update(snapshot:GameSnapshot,args:{dt:number;events:readonly GameEvent[];alpha:number}):void {
     for(const event of args.events) this.consume(event);
     this.animateParticles(args.dt);
-    this.drawShots(snapshot);
+    this.drawShots(snapshot,args.alpha);
   }
 
   private consume(event:GameEvent):void {
@@ -100,20 +102,22 @@ export class CombatEffects {
     this.geometry.attributes.position.needsUpdate=true;
   }
 
-  private drawShots(snapshot:GameSnapshot):void {
-    const visible=snapshot.projectiles.slice(0,FX.shots);
-    for(const [index,shot] of visible.entries()) {
-      this.position.set(shot.x,0.75,shot.z);this.rotation.setFromAxisAngle(new Vector3(0,1,0),shot.angle);
+  private drawShots(snapshot:GameSnapshot,alpha:number):void {
+    const count=Math.min(snapshot.projectiles.length,FX.shots);
+    for(const [index,shot] of snapshot.projectiles.entries()) {
+      if(index>=count) break;
+      this.position.set(shot.previous.x+(shot.x-shot.previous.x)*alpha,1.05,shot.previous.z+(shot.z-shot.previous.z)*alpha);this.rotation.setFromAxisAngle(this.upAxis,shot.angle);
       this.scale.set(shot.isRocket?4:1,shot.isRocket?4:1,shot.isEnemy?0.3:0.65);
       this.matrix.compose(this.position,this.rotation,this.scale);this.shots.setMatrixAt(index,this.matrix);
-      this.shots.setColorAt(index,new Color(shot.isEnemy?0x9aff55:shot.isRocket?0xff8754:0xffe3ab));
+      this.shotColor.set(shot.isEnemy?0x9aff55:shot.isRocket?0xff8754:0xffe3ab);this.shots.setColorAt(index,this.shotColor);
     }
-    this.shots.count=visible.length;this.shots.instanceMatrix.needsUpdate=true;
+    this.shots.count=count;this.shots.instanceMatrix.needsUpdate=true;
     if(this.shots.instanceColor) this.shots.instanceColor.needsUpdate=true;
   }
 
   reset():void {this.stains.count=0;this.stainCursor=0;this.particles.forEach(p=>p.life=0);this.paintScenery();}
   dispose():void {
+    this.stains.dispose();this.shots.dispose();
     for(const mesh of [this.stains,this.shots,this.points]) {mesh.removeFromParent();mesh.geometry.dispose();(mesh.material as MeshBasicMaterial|PointsMaterial).dispose();}
   }
 }

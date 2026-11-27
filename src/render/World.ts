@@ -1,9 +1,9 @@
 import {
   BoxGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, PointLight, Quaternion, RingGeometry, Scene, Vector3,
+  PlaneGeometry, PointLight, Quaternion, RingGeometry, Scene, Texture, Vector3,
 } from 'three';
 import type { GameSnapshot, GatePhase, WallView } from '../contracts';
-import type { AssetLibrary } from './AssetLibrary';
+import type { AssetLibrary, ModelInstance } from './AssetLibrary';
 import { MODEL } from './config';
 import { applyWallCutaway, type WallFxUniforms } from './MaterialEffects';
 import type { ProceduralTextures } from './ProceduralTextures';
@@ -23,6 +23,10 @@ export class World {
   private readonly lampLights: PointLight[] = [];
   private readonly lampGlows: Mesh[] = [];
   private readonly gatePanels:Group[]=[];
+  private readonly models:ModelInstance[]=[];
+  private floorTexture:Texture|null=null;
+  private readonly nearest:Lamp[]=[];
+  private readonly lampPosition=new Vector3(Infinity,0,Infinity);
 
   constructor(options: { scene: Scene; snapshot: GameSnapshot; textures: ProceduralTextures; assets: AssetLibrary }) {
     const { scene, snapshot, textures, assets } = options;
@@ -36,6 +40,7 @@ export class World {
 
   private buildFloor(snapshot: GameSnapshot, textures: ProceduralTextures): void {
     const base = textures.floor.clone();
+    this.floorTexture=base;
     base.needsUpdate = true;
     base.repeat.set(snapshot.world.width / 4, snapshot.world.depth / 4);
     const floor = new Mesh(new PlaneGeometry(snapshot.world.width, snapshot.world.depth),
@@ -96,10 +101,12 @@ export class World {
       this.group.add(glow);
       this.lampGlows.push(glow);
     }
+    glowMaterial.dispose();
   }
 
   private buildShop(snapshot: GameSnapshot, assets: AssetLibrary): void {
     const console = assets.create(MODEL.shop);
+    this.models.push(console);
     console.root.position.set(snapshot.world.shop.x, 0, snapshot.world.shop.z);
     console.root.scale.setScalar(1.3);
     this.group.add(console.root);
@@ -112,12 +119,14 @@ export class World {
   private buildGate(snapshot: GameSnapshot, assets: AssetLibrary): void {
     for (const side of [-1.4, 1.4]) {
       const panel = assets.create(MODEL.gate);
+      this.models.push(panel);
       panel.root.scale.set(2.8, 1.3, 1.3);
       panel.root.position.set(snapshot.world.gate.x + side,0,snapshot.world.gate.z);
       this.group.add(panel.root);
       this.gatePanels.push(panel.root);
     }
     const beacon = assets.create(MODEL.battery);
+    this.models.push(beacon);
     beacon.root.scale.setScalar(0.55);
     beacon.root.position.set(snapshot.world.gate.x, 0, snapshot.world.gate.z - 2.4);
     this.group.add(beacon.root);
@@ -129,28 +138,40 @@ export class World {
 
   /** Reassigns the pooled lamp lights/glows to the nearest powered lamps each frame and updates flicker. */
   updateLamps(options: { player: Vector3; power: readonly number[]; elapsed: number }): void {
-    const nearest = this.lamps
-      .map((lamp) => ({ lamp, distance: lamp.position.distanceTo(options.player) }))
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, this.lampLights.length);
-    nearest.forEach((entry, index) => {
-      const power = entry.lamp.region >= 0 ? (options.power[entry.lamp.region] ?? 1) : 1;
-      const flicker = power > 0.05 && power < 0.95 ? 0.65 + Math.sin(options.elapsed * 14 + entry.lamp.position.x) * 0.35 : 1;
+    if(this.lampPosition.distanceToSquared(options.player)>1) {
+      this.lampPosition.copy(options.player);this.nearest.length=0;this.nearest.push(...this.lamps);
+      this.nearest.sort((a,b)=>a.position.distanceToSquared(options.player)-b.position.distanceToSquared(options.player));
+      this.nearest.length=Math.min(this.nearest.length,this.lampLights.length);
+    }
+    const nearest=this.nearest;
+    nearest.forEach((lamp, index) => {
+      const power = options.power[lamp.region]??0;
+      const flicker = power > 0.05 && power < 0.95 ? 0.65 + Math.sin(options.elapsed * 14 + lamp.position.x) * 0.35 : 1;
       const intensity = power * flicker * 5.5;
       const light = this.lampLights[index];
       const glow = this.lampGlows[index];
-      light.position.copy(entry.lamp.position);
+      light.position.copy(lamp.position);
       light.intensity = intensity;
-      const color=entry.lamp.region%3===0?0xd25349:0x9abcc1;
+      const color=lamp.region%3===0?0xd25349:0x9abcc1;
       light.color.set(color);
       (glow.material as MeshStandardMaterial).emissive.set(color);
-      glow.position.set(entry.lamp.position.x, entry.lamp.position.y, entry.lamp.position.z);
-      glow.lookAt(options.player.x, entry.lamp.position.y, options.player.z);
+      glow.position.copy(lamp.position);
+      glow.lookAt(options.player.x, lamp.position.y, options.player.z);
       (glow.material as MeshStandardMaterial).opacity = Math.min(1, intensity * 0.22);
     });
     for (const index of Array.from({ length: this.lampLights.length - nearest.length }, (_, value) => value + nearest.length)) {
       this.lampLights[index].intensity = 0;
       (this.lampGlows[index].material as MeshStandardMaterial).opacity = 0;
     }
+  }
+  dispose():void {
+    for(const model of this.models) model.dispose();
+    this.group.traverse(object=>{
+      if(!(object instanceof Mesh)) return;
+      object.geometry.dispose();
+      for(const material of Array.isArray(object.material)?object.material:[object.material]) material.dispose();
+      if(object instanceof InstancedMesh) object.dispose();
+    });
+    this.floorTexture?.dispose();this.group.removeFromParent();
   }
 }

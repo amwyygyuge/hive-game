@@ -15,9 +15,10 @@ pnpm dev
 
 ```sh
 pnpm check    # TypeScript 静态检查
-pnpm test     # 确定性领域规则测试
+pnpm test     # 玩法与主引擎回归测试
 pnpm build    # 检查类型并生成 dist/
 pnpm preview  # 预览生产构建
+pnpm bench   # 秒级空间查询与模拟微型基准
 ```
 
 ## 操作
@@ -35,10 +36,16 @@ pnpm preview  # 预览生产构建
 
 商店不是安全区。升级选择会暂停战斗，打开商店不会。页面失焦自动暂停，回来后主动继续。
 
+右上「设置」可保存画质、镜头震动及自定义键位；「声音」可保存三路音量与静音。默认键位如上，Esc / Tab / 数字 1–5 保留。
+
+开发模式按 **F2** 打开战斗调试工具：固定种子、选择敌人与武器、输入录制 / 回放、碰撞与路径可视化、资源基线及 WebGL 故障恢复测试。生产构建不包含这些开发工具。
+
 ## 实现与扩展
 
 - TypeScript + Three.js；调参后的本地 GLB、骨骼动画和程序化攻击 / 死亡反馈。
 - 领域模拟与渲染、音频、UI 分离；固定步长推进，经快照和事件协作。
+- 共享空间索引与体型净空导航、慢动作时钟与渲染插值、按实体 ID 的命中反馈、霰弹合并、限幅停顿、静态尸体批处理与弹壳碎片池。
+- 核心资源优先加载、后台预载、失败重试、WebGL 恢复；资源未就绪时不推进战斗。
 - Web Audio 合成分层配乐与方位拟音；正式音频可在音频边界替换。
 - 机制和内容状态、扩展步骤、验收方法见 **[DEVELOPMENT.md](DEVELOPMENT.md)**，后续 Agent 从这里开始。
 
@@ -46,6 +53,7 @@ pnpm preview  # 预览生产构建
 
 - [design-v3.md](design-v3.md)：整体策划、机制、数值与画风。
 - [music-design.md](music-design.md)：正式音乐和声音制作规格。
+- [AUDIO-GENERATION.md](AUDIO-GENERATION.md)：交给音频生成 Agent 的 85 项制作清单，包含固定目录、逐文件提示词、时长与验收标准；机器索引见 [audio-production/asset-list.json](audio-production/asset-list.json)。
 - [assets-tuned/TUNING.md](assets-tuned/TUNING.md)：62 个本地模型的调参记录，以此处烘焙尺寸为准。
 - [assets/ASSETS.md](assets/ASSETS.md)：初期资源调研清单；其中下载进度早于完整本地资源。
 - [reference/preview.html](reference/preview.html)：早期 CDN 模型预览，不是当前游戏入口。

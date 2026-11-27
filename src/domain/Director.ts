@@ -20,6 +20,7 @@ const POOLS:Record<number,readonly EnemyKind[]> = {
 const SPAWN = { minDistance:12, maxDistance:19, attempts:12, eliteInterval:60, patrolThreshold:3 } as const;
 
 export class Director {
+  isEnabled=true;
   private spawnTimer=RULES.spawnInterval as number;
   private eliteTimer=SPAWN.eliteInterval as number;
   constructor(private readonly run:Run) {}
@@ -38,7 +39,7 @@ export class Director {
   }
 
   step(dt:number):void {
-    if(this.run.snapshot.gatePhase==='opening') return;
+    if(!this.isEnabled||this.run.snapshot.gatePhase==='opening') return;
     this.spawnTimer-=dt;this.eliteTimer-=dt;
     if(this.spawnTimer>0) return;
     this.spawnTimer=RULES.spawnInterval*Math.pow(0.92,this.run.snapshot.batteriesCollected);

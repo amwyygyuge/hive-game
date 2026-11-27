@@ -1,6 +1,8 @@
 import type { Decoration, RegionView, Vec2, WallView, WorldLayout } from '../contracts';
 import { RULES } from './config';
-import { boxHit, direction, distance, indices } from './math';
+import { boxHit, distance, indices } from './math';
+import { SpatialIndex } from './SpatialIndex';
+import { NavigationService } from './NavigationService';
 
 export interface Blocker { id:number; x:number; z:number; width:number; depth:number; active:boolean }
 const ROOMS:RegionView[] = [
@@ -38,18 +40,20 @@ const DECORATIONS:Decoration[] = [
  {model:'observation-tower-69b692',x:33,z:31,angle:0,scale:0.7},
  {model:'concrete-pillbox-ea855a',x:-8,z:36,angle:0,scale:1},
 ];
-const NEIGHBORS=[{x:1,z:0},{x:-1,z:0},{x:0,z:1},{x:0,z:-1}] as const;
 const CELL_COUNT=RULES.worldSize*RULES.worldSize;
 export class World {
   readonly layout:WorldLayout;
   readonly blockers:Blocker[]=[];
   private readonly solid=new Uint8Array(CELL_COUNT).fill(1);
-  private readonly costs=new Int16Array(CELL_COUNT);
-  private readonly queue=new Int16Array(CELL_COUNT);
-  private flowTarget=-1;
+  readonly navigation=new NavigationService(this);
+  navigationRevision=0;
+  private blockerSignature='';
+  private readonly wallIndex=new SpatialIndex<WallView & {id:number}>();
+  private readonly rayCandidates:(WallView & {id:number})[]=[];
   constructor() {
     for(const room of ROOMS) this.carve(room);
     this.layout={width:80,depth:80,spawn:{x:0,z:28},shop:{x:6,z:28},gate:{x:0,z:34},exit:{x:0,z:38},walls:this.buildWalls(),regions:ROOMS,decorations:DECORATIONS};
+    for(const [id,wall] of this.layout.walls.entries()) this.wallIndex.upsert({...wall,id},{minX:wall.x-wall.width/2,maxX:wall.x+wall.width/2,minZ:wall.z-wall.depth/2,maxZ:wall.z+wall.depth/2});
   }
   private carve(room:RegionView):void {
     for(const row of indices(room.depth)) {
@@ -115,7 +119,8 @@ export class World {
   }
   ray(from:Vec2,to:Vec2):{t:number;id:number|null} {
     const result={t:Infinity,id:null as number|null};
-    for(const wall of this.layout.walls) {
+    this.wallIndex.query({minX:Math.min(from.x,to.x),maxX:Math.max(from.x,to.x),minZ:Math.min(from.z,to.z),maxZ:Math.max(from.z,to.z)},this.rayCandidates);
+    for(const wall of this.rayCandidates) {
       const t=boxHit({from,to,...wall});
       if(t<result.t) { result.t=t; result.id=-1; }
     }
@@ -129,29 +134,22 @@ export class World {
   region(point:Vec2):RegionView {
     return ROOMS.find(r=>Math.abs(point.x-r.x)<r.width/2&&Math.abs(point.z-r.z)<r.depth/2)??ROOMS[0]!;
   }
-  steer(from:Vec2,to:Vec2):Vec2 {
-    if(this.visible(from,to)) return direction(from,to);
-    const target=this.index(to);
-    if(target!==this.flowTarget) this.buildFlow(to);
-    const best={cost:this.costs[this.index(from)]??-1,point:from};
-    for(const offset of NEIGHBORS) {
-      const point={x:Math.floor(from.x)+0.5+offset.x,z:Math.floor(from.z)+0.5+offset.z};
-      const cost=this.costs[this.index(point)]??-1;
-      if(!this.cellSolid(point)&&cost>=0&&(best.cost<0||cost<best.cost)) { best.cost=cost; best.point=point; }
-    }
-    return direction(from,best.point);
+  steer(from:Vec2,options:{to:Vec2;radius:number}):Vec2 {
+    return this.navigation.steer(from,options);
   }
-  private buildFlow(target:Vec2):void {
-    this.costs.fill(-1); this.flowTarget=this.index(target);
-    const cursor={head:0,tail:1}; this.queue[0]=this.flowTarget; this.costs[this.flowTarget]=0;
-    while(cursor.head<cursor.tail) {
-      const index=this.queue[cursor.head++]!;
-      const point={x:index%80-40,z:Math.floor(index/80)-40};
-      for(const offset of NEIGHBORS) {
-        const next={x:point.x+offset.x,z:point.z+offset.z},cell=this.index(next);
-        if(!this.cellSolid(next)&&this.costs[cell]===-1) { this.costs[cell]=this.costs[index]!+1; this.queue[cursor.tail++]=cell; }
-      }
+  syncBlockers():void {
+    const signature=this.blockers.map(block=>`${block.id}:${block.active}:${block.x}:${block.z}:${block.width}:${block.depth}`).join('|');
+    if(signature===this.blockerSignature) return;
+    this.blockerSignature=signature;this.navigationRevision++;
+  }
+  canTraverse(from:Vec2,options:{to:Vec2;radius:number}):boolean {
+    const length=distance(from,options.to),steps=Math.max(1,Math.ceil(length/0.4));
+    const cursor={index:1};
+    while(cursor.index<=steps) {
+      const alpha=cursor.index++/steps;
+      if(this.collision({x:from.x+(options.to.x-from.x)*alpha,z:from.z+(options.to.z-from.z)*alpha},options.radius)!==null) return false;
     }
+    return true;
   }
   nearestFree(point:Vec2,radius=0.5):Vec2 {
     if(this.collision(point,radius)===null) return {...point};
@@ -166,8 +164,8 @@ export class World {
     return {...this.layout.spawn};
   }
   pathDistance(from:Vec2,to:Vec2):number {
-    this.buildFlow(to);
-    return this.costs[this.index(from)]??-1;
+    this.syncBlockers();
+    return this.navigation.distance(from,{to,radius:0.4});
   }
   withinExit(point:Vec2):boolean { return distance(point,this.layout.exit)<1.6; }
 }

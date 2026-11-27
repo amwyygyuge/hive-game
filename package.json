@@ -8,7 +8,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "test": "tsx --test tests/domain.test.ts",
+    "test": "tsx --test tests/domain.test.ts tests/engine.test.ts",
+    "bench": "tsx scripts/benchmark.ts",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

@@ -10,7 +10,7 @@ const INPUT:InputFrame={moveX:0,moveZ:0,aim:{x:0,z:0},isFiring:false,dash:false,
 function createRun():Run {
   const run=new Run(123,{id:0,events:[] as GameEvent[]});run.snapshot.phase='playing';return run;
 }
-function isolate(run:Run):void {run.enemies.length=0;run.projectiles.length=0;run.pickups.length=0;run.player.x=0;run.player.z=6;}
+function isolate(run:Run):void {run.enemies.length=0;run.spatial.clear();run.projectiles.length=0;run.pickups.length=0;run.player.x=0;run.player.z=6;}
 function advance(run:Run,options:{seconds:number;input?:Partial<InputFrame>}):void {
   for(const _ of Array.from({length:Math.round(options.seconds/STEP)})) run.advance(STEP,{...INPUT,...options.input});
 }
@@ -26,6 +26,8 @@ test('ready, start, pause, resume, restart isolate a complete run',()=>{
 
 test('all six real objectives are reachable in the carved floor network',()=>{
   const run=createRun();assert.equal(run.batteries.length,6);
+  assert.equal(run.world.pathDistance(run.player,run.world.layout.exit),-1);
+  for(const blocker of run.world.blockers) blocker.active=false;
   for(const battery of run.batteries) assert.ok(run.world.pathDistance(run.player,battery)>0,battery.label);
   assert.ok(run.world.pathDistance(run.player,run.world.layout.exit)>0);
 });
@@ -171,9 +173,10 @@ test('slow motion leaves player locomotion at normal speed',()=>{
 });
 
 test('damage causes loss and subsequent input cannot revive or move the dead player',()=>{
-  const game=new GameSession(42);game.dispatch({type:'start'});
-  const snapshot=game.getSnapshot();snapshot.player.hp=1;
-  const attacker=snapshot.enemies.find(enemy=>enemy.kind==='bug')!;attacker.x=snapshot.player.x;attacker.z=snapshot.player.z;
+  const game=new GameSession(42,{configure:run=>{
+    run.player.hp=1;const attacker=run.enemies.find(enemy=>enemy.kind==='bug')!;attacker.x=run.player.x;attacker.z=run.player.z;
+  }});game.dispatch({type:'start'});
+  const snapshot=game.getSnapshot();
   game.step(STEP,INPUT);assert.equal(snapshot.phase,'lost');assert.equal(snapshot.player.hp,0);
   const position={x:snapshot.player.x,z:snapshot.player.z};game.step(STEP,{...INPUT,moveX:1});
   assert.equal(snapshot.player.x,position.x);assert.equal(snapshot.player.z,position.z);

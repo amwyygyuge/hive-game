@@ -2,11 +2,13 @@ import type { InputFrame, WeaponId } from '../contracts';
 import { RULES, SHOP_ITEMS, WEAPONS } from './config';
 import { clamp, distance } from './math';
 import type { Run } from './Run';
+import { WEAPON_MOUNT } from './WeaponGeometry';
 export class PlayerController {
   constructor(private readonly run:Run) {}
   step(dt:number,input:InputFrame):void {
     const p=this.run.player;
-    p.angle=Math.atan2(input.aim.x-p.x,input.aim.z-p.z);
+    const aimDistance=distance(p,input.aim);
+    p.angle=Math.atan2(input.aim.x-p.x,input.aim.z-p.z)-Math.asin(Math.min(1,WEAPON_MOUNT.right/Math.max(1,aimDistance)));
     p.invulnerable=Math.max(0,p.invulnerable-dt);p.dashRemaining=Math.max(0,p.dashRemaining-dt);
     p.slowRemaining=Math.max(0,p.slowRemaining-dt);p.fireCooldown=Math.max(0,p.fireCooldown-dt);
     p.hp=Math.min(p.maxHp,p.hp+dt*0.5*p.stacks.regeneration);
@@ -65,7 +67,6 @@ export class PlayerController {
     this.run.lastGun.x=p.x;this.run.lastGun.z=p.z;
     const noise=w.noise*(p.silenced?0.2:1);
     this.run.creatures.hear(noise);
-    this.run.emit({type:'shot',x:p.x,z:p.z,angle:p.angle,weapon:p.weapon,silenced:p.silenced,value:noise});
   }
   equip(id:WeaponId):void {
     const p=this.run.player;

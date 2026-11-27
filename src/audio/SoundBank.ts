@@ -20,14 +20,19 @@ export class SoundBank {
 
   constructor(private readonly context: AudioContext) {}
 
-  async compose(): Promise<void> {
+  async compose(manifest:AudioManifest={}): Promise<void> {
+    await this.replace(manifest);
     const composer = new LoopComposer();
     for (const id of [...STEMS, ...SCENES]) {
+      if(this.requests.signal.aborted) return;
+      if(this.loops.has(id)) continue;
       this.loops.set(id, this.buffer(composer.compose(id)));
       await yieldToPage();
     }
     const entries = [...new WeaponRecipes().entries(), ...new CreatureRecipes().entries(), ...new SystemRecipes().entries()];
     for (const [id, recipe] of entries) {
+      if(this.requests.signal.aborted) return;
+      if(this.effects.has(id)) continue;
       const variants = Array.from({ length: VARIANTS }, (_, variant) =>
         this.buffer(new SampleSynth(AUDIO_CLOCK.sampleRate, 0x52ab + id.length * 123 + variant * 137).render(recipe)));
       this.effects.set(id, variants);
@@ -46,8 +51,11 @@ export class SoundBank {
   async replace(manifest: AudioManifest): Promise<void> {
     const loopEntries = Object.entries(manifest.loops ?? {}) as [LoopId, string][];
     const effectEntries = Object.entries(manifest.effects ?? {}) as [SoundId, string][];
-    for (const [id, path] of loopEntries) await this.load({ id, path, isLoop: true });
-    for (const [id, path] of effectEntries) await this.load({ id, path, isLoop: false });
+    const queue=[...loopEntries.map(([id,path])=>({id,path,isLoop:true})),...effectEntries.map(([id,path])=>({id,path,isLoop:false}))];
+    const concurrency=4;
+    await Promise.all(Array.from({length:concurrency},async()=>{
+      while(queue.length&&!this.requests.signal.aborted) await this.load(queue.shift()!);
+    }));
   }
 
   dispose(): void {
@@ -74,8 +82,10 @@ export class SoundBank {
       const limit = entry.isLoop ? isMusicLoop(entry.id as LoopId) ? BUDGET.stem : BUDGET.ambience : BUDGET.effect;
       if (bytes.byteLength > limit || this.replacementBytes + bytes.byteLength > BUDGET.total) throw new Error('Encoded sound budget exceeded (150 KB effect / 500 KB ambience / 2 MB stem / 60 MB total)');
       const decoded = await this.context.decodeAudioData(bytes);
+      if(this.requests.signal.aborted) return;
       const expectedDuration = isMusicLoop(entry.id as LoopId) ? MUSIC_SECONDS : AUDIO_CLOCK.ambienceSeconds;
       if (entry.isLoop && Math.abs(decoded.duration - expectedDuration) > 0.002) throw new Error(`Loop must be exactly ${expectedDuration.toFixed(6)} seconds for sample-accurate synchronization`);
+      if(this.replacementBytes+bytes.byteLength>BUDGET.total) throw new Error('Concurrent audio loads exceed the total encoded budget');
       this.replacementBytes += bytes.byteLength;
       if (entry.isLoop) this.loops.set(entry.id as LoopId, decoded);
       else this.effects.set(entry.id as SoundId, [decoded]);

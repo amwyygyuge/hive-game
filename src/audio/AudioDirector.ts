@@ -1,4 +1,4 @@
-import type { AudioLevels, GameEvent, GameSnapshot } from '../contracts';
+import type { AudioLevels, GameEvent, GameSnapshot, WallView } from '../contracts';
 import { AudioGraph, GlobalEffects } from './AudioGraph';
 import { SoundBank } from './SoundBank';
 import { SpatialPlayer } from './SpatialPlayer';
@@ -24,7 +24,9 @@ export class AudioDirector {
   private loading:Promise<void>|null=null;
   private isUnlocked=false;
   private isDisposed=false;
-  private lastElapsed=0;
+  private lastRun=-1;
+  private wallKey='';
+  private readonly walls:WallView[]=[];
 
   constructor(private readonly options:AudioDirectorOptions={}) {
     document.addEventListener('visibilitychange',()=>{if(document.hidden) this.suspend();},{signal:this.lifecycle.signal});
@@ -34,16 +36,17 @@ export class AudioDirector {
     if(this.isDisposed) return;
     this.context??=new AudioContext();
     await this.context.resume();
-    this.loading??=this.initialize(this.context);
+    this.loading??=this.initialize(this.context).catch(error=>{
+      this.releaseGraph();this.loading=null;throw error;
+    });
     await this.loading;
-    this.isUnlocked=true;
+    this.isUnlocked=!this.isDisposed;
   }
 
   private async initialize(context:AudioContext):Promise<void> {
     this.graph=new AudioGraph(context);this.graph.setLevels(this.levels);
-    this.bank=new SoundBank(context);await this.bank.compose();
-    if(this.options.manifest) await this.bank.replace(this.options.manifest);
-    if(this.isDisposed) {this.bank.dispose();return;}
+    const bank=new SoundBank(context);this.bank=bank;await bank.compose(this.options.manifest);
+    if(this.isDisposed) {bank.dispose();return;}
     this.player=new SpatialPlayer({graph:this.graph,bank:this.bank,screenRight:this.options.screenRight??{x:1,z:0}});
     this.music=new MusicMixer(this.graph,this.bank);
     this.soundscape=new Soundscape({graph:this.graph,bank:this.bank,player:this.player});
@@ -52,14 +55,28 @@ export class AudioDirector {
 
   update(snapshot:GameSnapshot,events:readonly GameEvent[]):void {
     if(!this.graph||!this.player||!this.music||!this.soundscape||!this.events||!this.isUnlocked) return;
-    if(snapshot.elapsed<this.lastElapsed) this.reset();
-    this.lastElapsed=snapshot.elapsed;
-    if(snapshot.phase==='paused'||document.hidden||this.context?.state!=='running') {this.events.remember(snapshot);return;}
+    if(snapshot.runId!==this.lastRun) {this.reset();this.lastRun=snapshot.runId;this.wallKey='';}
+    if(snapshot.phase==='paused'||snapshot.phase==='upgrade'||document.hidden) {this.events.remember(snapshot);this.suspend();return;}
+    if(this.context?.state!=='running') {this.events.remember(snapshot);return;}
     const state=this.score.update(snapshot,events),effect=this.effects.read(this.graph.context.currentTime);
-    const doorWalls=snapshot.props.filter(prop=>prop.kind==='door'&&prop.isActive&&prop.hp>0).map(prop=>({...prop,width:5.6,depth:0.6,height:3}));
-    this.player.setScene({listener:snapshot.player,walls:[...snapshot.world.walls,...doorWalls],rate:effect.rate});
+    this.updateWalls(snapshot);
+    this.player.setScene({listener:snapshot.player,walls:this.walls,rate:effect.rate});
+    this.events.consume(snapshot,events);
     this.graph.muffle(effect.cutoff);
-    this.music.update({snapshot,state,rate:effect.rate});this.soundscape.update(snapshot,state);this.events.consume(snapshot,events);
+    this.music.update({snapshot,state,rate:effect.rate});this.soundscape.update(snapshot,state);
+  }
+
+  private updateWalls(snapshot:GameSnapshot):void {
+    const closed=snapshot.props.filter(prop=>prop.kind==='door'&&prop.isActive&&prop.hp>0);
+    const key=`${snapshot.runId}:${closed.map(prop=>prop.id).join(',')}`;
+    if(key===this.wallKey) return;
+    this.wallKey=key;this.walls.length=0;this.walls.push(...snapshot.world.walls);
+    for(const prop of closed) this.walls.push({...prop,width:5.6,depth:0.6,height:3});
+  }
+
+  private releaseGraph():void {
+    this.player?.stopAll();this.music?.dispose();this.soundscape?.dispose();this.bank?.dispose();this.graph?.dispose();
+    this.player=null;this.music=null;this.soundscape=null;this.events=null;this.bank=null;this.graph=null;this.isUnlocked=false;
   }
 
   setLevels(levels:AudioLevels):void {this.levels={...levels};this.graph?.setLevels(this.levels);}
@@ -75,7 +92,7 @@ export class AudioDirector {
 
   dispose():void {
     if(this.isDisposed) return;
-    this.isDisposed=true;this.lifecycle.abort();this.player?.stopAll();this.music?.dispose();this.soundscape?.dispose();this.bank?.dispose();this.graph?.dispose();
+    this.isDisposed=true;this.lifecycle.abort();this.releaseGraph();
     if(this.context&&this.context.state!=='closed') void this.context.close();
   }
 }

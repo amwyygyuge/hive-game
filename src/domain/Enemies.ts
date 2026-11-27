@@ -1,7 +1,7 @@
 import type { EnemyKind, Vec2 } from '../contracts';
 import { Enemy, type EnemyInit } from './entities';
 import type { Run } from './Run';
-import { RULES } from './config';
+import { ENEMY_SPECS, RULES } from './config';
 import { angleDelta, angleTo, direction, distance } from './math';
 
 const AI = { notice:10, meleeCooldown:1, leapWarning:0.2, leapDuration:0.45, leapSpeed:11, chargeWarning:0.8, chargeSpeed:9, chargeDuration:1.6, wallStun:2, nestInterval:6, hatchRange:2.5, wingRange:7, stingerInterval:2.4, wormWait:5, wormWarning:2, wormExposed:3, wormRange:20, eelRange:5, eelWarning:0.35, eelStrike:0.4, eelHide:2.5, corpseWait:2, mimicRange:1.8, auraRange:2.8 } as const;
@@ -9,6 +9,7 @@ type Behavior = (enemy:Enemy,dt:number)=>void;
 
 export class Enemies {
   private readonly behaviors:Record<EnemyKind,Behavior>;
+  private readonly nearby:Enemy[]=[];
   constructor(private readonly run:Run) {
     const chase=this.chase.bind(this),spider=this.spider.bind(this);
     this.behaviors={bug:chase,aphid:this.aphid.bind(this),parasite:this.parasite.bind(this),centipede:this.centipede.bind(this),queen:this.queen.bind(this),cocoon:this.cocoon.bind(this),spider,corpseSpider:this.corpseSpider.bind(this),wasp:this.wasp.bind(this),bat:chase,mantis:this.mantis.bind(this),crab:this.crab.bind(this),beetle:this.beetle.bind(this),raptor:this.raptor.bind(this),moth:this.moth.bind(this),ghoul:this.ghoul.bind(this),jellyfish:this.jellyfish.bind(this),mimic:this.mimic.bind(this),eel:this.eel.bind(this),worm:this.worm.bind(this),slug:this.slug.bind(this)};
@@ -16,16 +17,18 @@ export class Enemies {
 
   spawn(args:Omit<EnemyInit,'id'>):Enemy|null {
     const cap=this.run.snapshot.gatePhase==='opening'?RULES.gateEnemyCap:RULES.enemyCap;
-    if (this.run.enemies.filter(e=>!e.isDead).length>=cap) return null;
-    const position=this.run.world.nearestFree(args,0.8);
+    if (this.run.enemies.reduce((count,enemy)=>count+Number(!enemy.isDead),0)>=cap) return null;
+    const radius=ENEMY_SPECS[args.kind].radius*(args.elite?1.2:1);
+    const position=this.run.world.nearestFree(args,radius);
     const enemy=new Enemy({...args,...position,id:this.run.nextId(),batteries:this.run.snapshot.batteriesCollected});
-    this.run.enemies.push(enemy);
+    this.run.enemies.push(enemy);this.run.indexEnemy(enemy);
     return enemy;
   }
 
   step(dt:number):void {
-    const alive=this.run.enemies.filter(enemy=>!enemy.isDead);
-    for(const enemy of alive) this.update(enemy,dt);
+    this.run.refreshSpatial();
+    const count=this.run.activeEnemies.length;
+    for(const [index,enemy] of this.run.activeEnemies.entries()) {if(index<count&&!enemy.isDead) this.update(enemy,dt);}
   }
 
   private update(enemy:Enemy,dt:number):void {
@@ -46,7 +49,8 @@ export class Enemies {
   }
 
   hear(radius:number):void {
-    for (const enemy of this.run.enemies) {
+    this.run.spatial.queryCircle(this.run.player,{radius,output:this.nearby});
+    for (const enemy of this.nearby) {
       if (enemy.isDead||distance(enemy,this.run.player)>radius) continue;
       enemy.aggro=true;enemy.target={...this.run.lastGun};enemy.lastSeen=5;
     }
@@ -59,16 +63,40 @@ export class Enemies {
     this.run.player.isParasitized=false;
   }
 
-  private cue(enemy:Enemy):void {this.run.emit({type:'enemyCue',x:enemy.x,z:enemy.z,kind:enemy.kind});}
+  private cue(enemy:Enemy):void {
+    const warnings=['warning','leapWarning','chargeWarning','eelWarning','swelling','hatching'];
+    const type=warnings.includes(enemy.state)?'enemyWarning':'enemyCue';
+    this.run.emit({type,x:enemy.state==='warning'?enemy.target.x:enemy.x,z:enemy.state==='warning'?enemy.target.z:enemy.z,kind:enemy.kind,sourceId:enemy.id,state:enemy.state});
+  }
 
   private move(enemy:Enemy,args:{dt:number;target?:Vec2;scale?:number;vector?:Vec2}):number|null {
     const target=args.target??this.run.player;
-    const move=args.vector??this.run.world.steer(enemy,target);
+    const move=args.vector??this.run.world.steer(enemy,{to:target,radius:enemy.radius});
+    const before={x:enemy.x,z:enemy.z};
     const speed=enemy.speed*(args.scale??1)*(1+Math.min(0.1,this.run.snapshot.batteriesCollected*0.02))*(enemy.isExecutable?0.6:1);
     const blocked=this.run.world.move({body:enemy,delta:{x:move.x*speed*args.dt,z:move.z*speed*args.dt},radius:enemy.radius});
+    this.separate(enemy,{dt:args.dt,before,canSteer:!args.vector});
+    this.run.indexEnemy(enemy);
     enemy.angle=Math.atan2(move.x,move.z);
     this.scratchDoor(enemy,blocked);
     return blocked;
+  }
+
+  private separate(enemy:Enemy,options:{dt:number;before:Vec2;canSteer:boolean}):void {
+    if(!options.canSteer||enemy.speed===0||enemy.kind==='worm') return;
+    this.run.spatial.queryCircle(enemy,{radius:enemy.radius+3,output:this.nearby});
+    const push=this.nearby.reduce((sum,other)=>{
+      const d=distance(enemy,other),overlap=enemy.radius+other.radius-d;
+      if(other.id===enemy.id||other.isDead||overlap<=0||other.state==='latched') return sum;
+      const angle=d>0?angleTo(other,enemy):enemy.id*2.4;
+      return {x:sum.x+Math.sin(angle)*overlap,z:sum.z+Math.cos(angle)*overlap};
+    },{x:0,z:0});
+    const magnitude=Math.max(1,Math.hypot(push.x,push.z));
+    this.run.world.move({body:enemy,delta:{x:push.x/magnitude*options.dt,z:push.z/magnitude*options.dt},radius:enemy.radius});
+    enemy.stuckTime=distance(enemy,options.before)<options.dt*0.1?enemy.stuckTime+options.dt:0;
+    if(enemy.stuckTime<0.6) return;
+    const side=enemy.id%2===0?1:-1;
+    this.run.world.move({body:enemy,delta:{x:Math.cos(enemy.angle)*side*options.dt,z:-Math.sin(enemy.angle)*side*options.dt},radius:enemy.radius});
   }
 
   private scratchDoor(enemy:Enemy,id:number|null):void {
@@ -103,7 +131,7 @@ export class Enemies {
 
   private centipede(enemy:Enemy,dt:number):void {
     if(!enemy.aggro) return;
-    const forward=this.run.world.steer(enemy,this.run.player),wave=Math.sin(enemy.clock*4)*0.7;
+    const forward=this.run.world.steer(enemy,{to:this.run.player,radius:enemy.radius}),wave=Math.sin(enemy.clock*4)*0.7;
     this.move(enemy,{dt,vector:{x:forward.x+forward.z*wave,z:forward.z-forward.x*wave}});
     this.run.combat.damage.contact(enemy);
   }
@@ -158,7 +186,7 @@ export class Enemies {
     const range=distance(enemy,this.run.player);
     if(range>AI.wingRange) this.move(enemy,{dt});
     if(enemy.cooldown>0||!this.run.world.visible(enemy,this.run.player)) return;
-    this.run.combat.enemyShot({from:enemy,angle:angleTo(enemy,this.run.player),damage:enemy.damage});
+    this.run.combat.enemyShot({from:enemy,angle:angleTo(enemy,this.run.player),damage:enemy.damage,sourceId:enemy.id});
     enemy.cooldown=AI.stingerInterval;this.cue(enemy);
   }
 
@@ -273,7 +301,8 @@ export class Enemies {
       case 'warning':
         if(enemy.stateTime>=AI.wormWarning) {
           enemy.x=enemy.target.x;enemy.z=enemy.target.z;enemy.enter('exposed');enemy.isVulnerable=true;
-          this.run.combat.damage.contact(enemy,3);this.cue(enemy);
+          this.run.combat.damage.contact(enemy,3);
+          this.run.emit({type:'enemyAttack',x:enemy.x,z:enemy.z,kind:enemy.kind,sourceId:enemy.id,state:'exposed'});
         }
         return;
       default:

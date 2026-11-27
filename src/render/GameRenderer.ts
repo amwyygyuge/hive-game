@@ -1,5 +1,5 @@
-import { ACESFilmicToneMapping, Color, Fog, Mesh, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
-import type { GameEvent, GameSnapshot, Vec2 } from '../contracts';
+import { ACESFilmicToneMapping, Color, Fog, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import type { FrameTiming, GameEvent, GameSnapshot, Vec2 } from '../contracts';
 import { AssetLibrary } from './AssetLibrary';
 import { CameraRig } from './CameraRig';
 import { Lighting } from './Lighting';
@@ -8,160 +8,160 @@ import { ProceduralTextures } from './ProceduralTextures';
 import { ActorView } from './ActorView';
 import { SceneObjects } from './SceneObjects';
 import { CombatEffects } from './CombatEffects';
-import { RENDER } from './config';
+import { ENEMY_MODELS, RENDER } from './config';
 import { ImpactOverlay } from './ImpactOverlay';
 
-const RECOIL={pistol:0.055,smg:0.035,shotgun:0.14,pulse:0.055,rocket:0.2} as const;
-const SHAKE={decay:7,kill:0.09,explosion:0.3,hurt:0.16,execute:0.23} as const;
-const HIT_STOP={kill:0.035,execute:0.065} as const;
+import { WeaponFeedback } from './WeaponFeedback';
+import { CorpseManager } from './CorpseManager';
+import { DebrisPool } from './DebrisPool';
+import { interpolatePose } from './interpolation';
+interface ContextHooks {lost:()=>void;restored:()=>void;failed:(error:unknown)=>void}
+export interface DebugLayer {update(snapshot:GameSnapshot):void;dispose():void}
 
 export class GameRenderer {
-  private readonly scene=new Scene();
+  readonly scene=new Scene();
   private readonly engine:WebGLRenderer;
+  private readonly contextRecovery:WEBGL_lose_context|null;
   private readonly assets=new AssetLibrary();
   private readonly camera:CameraRig;
   private readonly lighting:Lighting;
   private readonly impacts:ImpactOverlay;
   private readonly textures=new ProceduralTextures();
   private readonly actors=new Map<number,ActorView>();
+  private readonly corpses=new CorpseManager();
+  private readonly debris=new DebrisPool();
+  private readonly feedback=new WeaponFeedback();
+  private readonly present=new Set<number>();
+  private readonly playerPose={x:0,z:28,angle:Math.PI};
+  private readonly playerPosition=new Vector3();
+  private readonly eventPosition=new Vector3();
+  private readonly aim:Vec2={x:0,z:15};
+  private readonly lifecycle=new AbortController();
   private player:ActorView|null=null;
   private world:World|null=null;
   private objects:SceneObjects|null=null;
   private effects:CombatEffects|null=null;
+  private debug:DebugLayer|null=null;
+  private runId=-1;
   private elapsed=0;
-  private previousElapsed=0;
-  private shake=0;
-  private recoil=0;
-  private hitStop=0;
-  private disposed=false;
-  private readonly aim:Vec2={x:0,z:15};
-  private readonly playerPosition=new Vector3();
-  private readonly lifecycle=new AbortController();
+  private isDisposed=false;
+  private isLost=false;
+  private power:number[]=[];
+  private powerStage=-1;
+  private hasInitialized=false;
 
-  constructor(private readonly container:HTMLElement) {
+  constructor(private readonly container:HTMLElement,private readonly hooks?:ContextHooks) {
     this.engine=new WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-    this.engine.setPixelRatio(Math.min(RENDER.maxPixelRatio,window.devicePixelRatio));
+    // getExtension may return null after context loss; retain the restoration capability beforehand.
+    this.contextRecovery=this.engine.getContext().getExtension('WEBGL_lose_context');
     this.engine.outputColorSpace=SRGBColorSpace;this.engine.toneMapping=ACESFilmicToneMapping;this.engine.toneMappingExposure=1.35;
-    this.impacts=new ImpactOverlay(container);
-    this.engine.domElement.setAttribute('aria-hidden','true');container.append(this.engine.domElement);
-    this.scene.background=new Color(RENDER.background);
-    this.camera=new CameraRig(container);this.lighting=new Lighting(this.scene,this.engine);
-    this.scene.fog=new Fog(RENDER.background,25,65);
-    this.resize();
-    this.engine.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();container.setAttribute('aria-label','图形上下文丢失，请刷新页面重新连接');},{signal:this.lifecycle.signal});
+    this.impacts=new ImpactOverlay(container);this.engine.domElement.setAttribute('aria-hidden','true');container.append(this.engine.domElement);
+    this.scene.background=new Color(RENDER.background);this.camera=new CameraRig(container);
+    this.lighting=new Lighting(this.scene,this.engine);this.scene.fog=new Fog(RENDER.background,25,65);
+    this.scene.add(this.corpses.group,this.debris.group);this.setPreferences({quality:'high',screenShake:true});
+    this.engine.domElement.addEventListener('webglcontextlost',this.loseContext,{signal:this.lifecycle.signal});
+    this.engine.domElement.addEventListener('webglcontextrestored',this.restoreContext,{signal:this.lifecycle.signal});
   }
 
   async initialize(snapshot:GameSnapshot,onProgress?:(message:string)=>void):Promise<void> {
     await this.assets.initialize(snapshot,onProgress);
-    if(this.disposed) return;
+    if(this.isDisposed||this.hasInitialized) return;
     this.world=new World({scene:this.scene,snapshot,textures:this.textures,assets:this.assets});
     this.objects=new SceneObjects(this.assets,snapshot);this.scene.add(this.objects.group);
-    this.effects=new CombatEffects(this.scene,this.textures);
-    this.effects.seedScenery(snapshot);
+    this.effects=new CombatEffects(this.scene,this.textures);this.effects.seedScenery(snapshot);
     this.player=new ActorView(this.assets,{});this.scene.add(this.player.group);
-    this.camera.update({player:snapshot.player,aim:this.aim,dt:1});
+    this.camera.update({player:snapshot.player,aim:this.aim,dt:1});this.hasInitialized=true;this.assets.preload();
+  }
+  isSceneReady(snapshot:GameSnapshot):boolean {return !this.isLost&&this.assets.isSceneReady(snapshot);}
+  ensureScene(snapshot:GameSnapshot,progress?:(message:string)=>void):Promise<void> {return this.assets.ensureScene(snapshot,progress);}
+  attachDebug(layer:DebugLayer):void {this.debug?.dispose();this.debug=layer;}
+
+  render(snapshot:GameSnapshot,options:{timing:FrameTiming;events:readonly GameEvent[]}):void {
+    if(!this.world||!this.player||!this.objects||!this.effects||this.isDisposed||this.isLost||!this.assets.isSceneReady(snapshot)) return;
+    const {timing,events}=options;
+    if(snapshot.runId!==this.runId) {this.resetRun();this.runId=snapshot.runId;}
+    this.elapsed+=timing.playerDelta;this.feedback.update(timing.playerDelta);
+    interpolatePose(snapshot.player,{alpha:timing.alpha,output:this.playerPose});
+    this.aim.x=this.playerPose.x+Math.sin(snapshot.player.angle)*snapshot.player.flashlightRange;
+    this.aim.z=this.playerPose.z+Math.cos(snapshot.player.angle)*snapshot.player.flashlightRange;
+    this.camera.update({player:this.playerPose,aim:this.aim,dt:timing.realDelta});
+    this.player.updatePlayer(snapshot.player,timing);this.updateActors(snapshot,timing);
+    this.consumeEvents(events,snapshot);this.player.applyRecoil(this.feedback.recoil);this.animateCamera();
+    this.objects.update(snapshot);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});
+    this.debris.update(timing.worldDelta);this.updateLight(snapshot,timing.playerDelta);this.world.updateGate(snapshot.gatePhase);
+    this.impacts.update(this.camera.camera,{dt:timing.playerDelta,events});this.debug?.update(snapshot);
+    if(!this.feedback.isHoldingFrame||timing.isPaused) this.engine.render(this.scene,this.camera.camera);
   }
 
-  render(snapshot:GameSnapshot,options:{dt:number;events:readonly GameEvent[]}):void {
-    if(!this.world||!this.player||!this.objects||!this.effects||this.disposed) return;
-    const isPaused=snapshot.phase==='paused'||snapshot.phase==='upgrade';
-    const dt=isPaused?0:Math.min(options.dt,RENDER.maxDelta);
-    this.elapsed+=dt;
-    this.hitStop=Math.max(0,this.hitStop-options.dt);
-    if(snapshot.elapsed<this.previousElapsed) {this.resetRun();this.hitStop=0;}
-    this.previousElapsed=snapshot.elapsed;
-    this.consumeEvents(options.events);
-    this.aim.x=snapshot.player.x+Math.sin(snapshot.player.angle)*snapshot.player.flashlightRange;
-    this.aim.z=snapshot.player.z+Math.cos(snapshot.player.angle)*snapshot.player.flashlightRange;
-    this.camera.update({player:snapshot.player,aim:this.aim,dt:options.dt});
-    this.animateCamera(options.dt);
-    this.player.updatePlayer(snapshot.player,dt);
-    this.player.applyRecoil(this.recoil);
-    this.recoil=Math.max(0,this.recoil-options.dt*4);
-    this.updateActors(snapshot,dt);
-    this.objects.update(snapshot);
-    this.effects.update(snapshot,{dt,events:options.events});
-    this.updateLight(snapshot,dt);
-    this.world.updateGate(snapshot.gatePhase);
-    this.impacts.update(this.camera.camera,{dt,events:options.events});
-    if(this.hitStop===0) this.engine.render(this.scene,this.camera.camera);
-  }
-
-  private consumeEvents(events:readonly GameEvent[]):void {
+  private consumeEvents(events:readonly GameEvent[],snapshot:GameSnapshot):void {
     for(const event of events) {
+      this.feedback.consume(event,snapshot.player);this.debris.consume(event);
       switch(event.type) {
-        case 'shot': {
-          const strength=RECOIL[event.weapon??'pistol'];this.shake=Math.max(this.shake,strength);this.recoil=strength;
-          this.lighting.flashMuzzle(new Vector3(event.x+Math.sin(event.angle??0)*0.7,1.1,event.z+Math.cos(event.angle??0)*0.7));
-          this.lighting.muzzleScale=event.silenced?0.25:1;break;
-        }
-        case 'hit':this.flashTarget(event);break;
-        case 'kill':this.shake=Math.max(this.shake,SHAKE.kill);this.hitStop=HIT_STOP.kill;break;
-        case 'hurt':this.shake=Math.max(this.shake,SHAKE.hurt);break;
-        case 'execute':this.shake=SHAKE.execute;this.hitStop=HIT_STOP.execute;break;
-        case 'explosion':this.shake=SHAKE.explosion;this.lighting.flashExplosion(new Vector3(event.x,1,event.z));break;
+        case 'shot':this.eventPosition.set(event.x,1.05,event.z);this.lighting.flashMuzzle(this.eventPosition);this.lighting.muzzleScale=event.silenced?0.25:1;break;
+        case 'hit':if(event.targetId!==undefined) this.actors.get(event.targetId)?.hit();break;
+        case 'explosion':this.eventPosition.set(event.x,1,event.z);this.lighting.flashExplosion(this.eventPosition);break;
         default:break;
       }
     }
   }
-
-  private flashTarget(event:GameEvent):void {
-    const closest=[...this.actors.values()].find(actor=>Math.hypot(actor.group.position.x-event.x,actor.group.position.z-event.z)<2);
-    closest?.hit();
-  }
-
-  private animateCamera(dt:number):void {
-    this.shake=Math.max(0,this.shake-dt*SHAKE.decay);
-    const amplitude=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:this.shake;
-    this.camera.camera.position.x+=Math.sin(this.elapsed*121)*amplitude;
-    this.camera.camera.position.z+=Math.cos(this.elapsed*97)*amplitude;
+  private animateCamera():void {
+    this.camera.camera.position.x+=Math.sin(this.elapsed*121)*this.feedback.shake;
+    this.camera.camera.position.z+=Math.cos(this.elapsed*97)*this.feedback.shake;
     this.camera.camera.updateMatrixWorld();
   }
-
-  private updateActors(snapshot:GameSnapshot,dt:number):void {
-    const present=new Set<number>();
+  private updateActors(snapshot:GameSnapshot,timing:FrameTiming):void {
+    this.present.clear();
     for(const enemy of snapshot.enemies) {
-      present.add(enemy.id);
-      const actor=this.actors.get(enemy.id)??this.createActor(enemy);
-      actor.updateEnemy(enemy,{snapshot,dt});
+      if(this.corpses.has(enemy.id)) continue;
+      this.present.add(enemy.id);
+      const range=Math.hypot(enemy.x-snapshot.player.x,enemy.z-snapshot.player.z),existing=this.actors.get(enemy.id);
+      if(!existing&&(range>RENDER.cullDistance||!this.assets.has(ENEMY_MODELS[enemy.kind]))) continue;
+      const actor=existing??new ActorView(this.assets,{enemy});
+      if(!existing) {this.actors.set(enemy.id,actor);this.scene.add(actor.group);}
+      actor.updateEnemy(enemy,{snapshot,timing});
+      if(enemy.isDead) {this.corpses.add(enemy,actor);actor.dispose();this.actors.delete(enemy.id);}
     }
     for(const [id,actor] of this.actors) {
-      if(present.has(id)) continue;
+      if(this.present.has(id)) continue;
       actor.dispose();this.actors.delete(id);
     }
   }
-
-  private createActor(enemy:GameSnapshot['enemies'][number]):ActorView {
-    const actor=new ActorView(this.assets,{enemy});this.actors.set(enemy.id,actor);this.scene.add(actor.group);return actor;
-  }
-
   private updateLight(snapshot:GameSnapshot,dt:number):void {
-    const p=snapshot.player;
-    this.playerPosition.set(p.x,0,p.z);
-    this.lighting.update({batteriesCollected:snapshot.batteriesCollected,player:p,aim:this.aim,elapsed:this.elapsed,dt});
-    this.lighting.flashlight.distance=p.flashlightRange*1.7;
-    this.world!.wallUniforms.player.value.copy(this.playerPosition);
-    this.world!.wallUniforms.camera.value.copy(this.camera.camera.position);
-    const power=snapshot.world.regions.map(region=>{
-      if(snapshot.batteriesCollected>=5) return 0;
-      if(snapshot.batteriesCollected>=3) return region.id%2===0?0:0.15;
-      return Math.max(0.25,1-snapshot.batteriesCollected*0.28);
-    });
-    this.world!.updateLamps({player:this.playerPosition,power,elapsed:this.elapsed});
+    this.playerPosition.set(this.playerPose.x,0,this.playerPose.z);
+    this.lighting.update({batteriesCollected:snapshot.batteriesCollected,player:this.playerPose,aim:this.aim,elapsed:this.elapsed,dt});
+    this.lighting.flashlight.distance=snapshot.player.flashlightRange*1.7;
+    this.world!.wallUniforms.player.value.copy(this.playerPosition);this.world!.wallUniforms.camera.value.copy(this.camera.camera.position);
+    if(this.powerStage!==snapshot.batteriesCollected) {this.powerStage=snapshot.batteriesCollected;this.power=snapshot.world.regions.map(region=>this.getPower(region.id));}
+    this.world!.updateLamps({player:this.playerPosition,power:this.power,elapsed:this.elapsed});
   }
-
+  private getPower(region:number):number {
+    if(this.powerStage>=5) return 0;
+    return this.powerStage>=3?(region%2===0?0:0.15):Math.max(0.25,1-this.powerStage*0.28);
+  }
+  setPreferences(options:{quality:'low'|'high';screenShake:boolean}):void {
+    this.feedback.isReducedMotion=!options.screenShake||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.engine.setPixelRatio(Math.min(options.quality==='low'?1:RENDER.maxPixelRatio,window.devicePixelRatio));
+    this.engine.shadowMap.enabled=options.quality==='high';this.resize();
+  }
   aimFromScreen(clientX:number,clientY:number):Vec2 {return this.camera.aimFromScreen(clientX,clientY);}
   resize():void {this.camera.resize();this.engine.setSize(this.container.clientWidth,this.container.clientHeight);}
-  getDiagnostics():object {return {assets:this.assets.getDiagnostics(),actors:this.actors.size,calls:this.engine.info.render.calls,triangles:this.engine.info.render.triangles,geometries:this.engine.info.memory.geometries,textures:this.engine.info.memory.textures};}
-
-  private resetRun():void {this.effects?.reset();this.actors.forEach(actor=>actor.dispose());this.actors.clear();this.shake=0;}
-
+  getDiagnostics():object {return {assets:this.assets.getDiagnostics(),actors:this.actors.size,corpses:this.corpses.getDiagnostics(),debris:this.debris.activeCount,contextLost:this.isLost,calls:this.engine.info.render.calls,triangles:this.engine.info.render.triangles,geometries:this.engine.info.memory.geometries,textures:this.engine.info.memory.textures};}
+  private readonly loseContext=(event:Event):void=>{event.preventDefault();this.isLost=true;this.hooks?.lost();};
+  private readonly restoreContext=():void=>{
+    void this.engine.compileAsync(this.scene,this.camera.camera).then(()=>{if(!this.isDisposed) {this.isLost=false;this.hooks?.restored();}}).catch(error=>this.hooks?.failed(error));
+  };
+  requestContextRestore():void {this.contextRecovery?.restoreContext();}
+  simulateContextLoss():void {
+    if(import.meta.env.DEV) this.contextRecovery?.loseContext();
+  }
+  private resetRun():void {
+    this.objects?.reset();
+    this.effects?.reset();this.actors.forEach(actor=>actor.dispose());this.actors.clear();this.corpses.reset();this.debris.reset();this.feedback.reset();this.impacts.reset();
+  }
   dispose():void {
-    if(this.disposed) return;
-    this.disposed=true;this.lifecycle.abort();this.actors.forEach(actor=>actor.dispose());this.actors.clear();
-    this.player?.dispose();this.objects?.dispose();this.effects?.dispose();
-    this.impacts.dispose();
-    this.scene.traverse(object=>{if(object instanceof Mesh) {object.geometry.dispose();const materials=Array.isArray(object.material)?object.material:[object.material];materials.forEach(material=>material.dispose());}});
-    this.assets.dispose();this.textures.dispose();this.engine.dispose();this.engine.domElement.remove();
+    if(this.isDisposed) return;
+    this.isDisposed=true;this.lifecycle.abort();this.debug?.dispose();this.resetRun();
+    this.player?.dispose();this.objects?.dispose();this.world?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();
+    this.assets.dispose();this.textures.dispose();this.lighting.dispose();this.engine.dispose();this.engine.domElement.remove();
   }
 }

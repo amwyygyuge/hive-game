@@ -1,0 +1,432 @@
+{
+  "version": 1,
+  "assets": [],
+  "missing": [
+    {
+      "id": "loops.drone",
+      "file": "public/audio/music/drone.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.pulse",
+      "file": "public/audio/music/pulse.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.metal",
+      "file": "public/audio/music/metal.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.pad",
+      "file": "public/audio/music/pad.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.rhythm",
+      "file": "public/audio/music/rhythm.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.bio",
+      "file": "public/audio/music/bio.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.warm",
+      "file": "public/audio/music/warm.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.worm",
+      "file": "public/audio/music/worm.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.slug",
+      "file": "public/audio/music/slug.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.frenzy",
+      "file": "public/audio/music/frenzy.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.air",
+      "file": "public/audio/ambience/air.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.drips",
+      "file": "public/audio/ambience/drips.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.electric",
+      "file": "public/audio/ambience/electric.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.flies",
+      "file": "public/audio/ambience/flies.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.slime",
+      "file": "public/audio/ambience/slime.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.shop",
+      "file": "public/audio/ambience/shop.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.swarm",
+      "file": "public/audio/ambience/swarm.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.wormRubble",
+      "file": "public/audio/ambience/worm-rubble.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "loops.slugDrag",
+      "file": "public/audio/ambience/slug-drag.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.gun.pistol",
+      "file": "public/audio/sfx/weapons/pistol-fire.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.quiet.pistol",
+      "file": "public/audio/sfx/weapons/pistol-suppressed.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.reload.pistol",
+      "file": "public/audio/sfx/weapons/pistol-reload.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.gun.smg",
+      "file": "public/audio/sfx/weapons/smg-fire.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.quiet.smg",
+      "file": "public/audio/sfx/weapons/smg-suppressed.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.reload.smg",
+      "file": "public/audio/sfx/weapons/smg-reload.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.gun.shotgun",
+      "file": "public/audio/sfx/weapons/shotgun-fire.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.quiet.shotgun",
+      "file": "public/audio/sfx/weapons/shotgun-suppressed.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.reload.shotgun",
+      "file": "public/audio/sfx/weapons/shotgun-reload.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.gun.pulse",
+      "file": "public/audio/sfx/weapons/pulse-fire.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.quiet.pulse",
+      "file": "public/audio/sfx/weapons/pulse-suppressed.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.reload.pulse",
+      "file": "public/audio/sfx/weapons/pulse-reload.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.gun.rocket",
+      "file": "public/audio/sfx/weapons/rocket-fire.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.quiet.rocket",
+      "file": "public/audio/sfx/weapons/rocket-suppressed.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.reload.rocket",
+      "file": "public/audio/sfx/weapons/rocket-reload.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.bug",
+      "file": "public/audio/sfx/creatures/bug-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.aphid",
+      "file": "public/audio/sfx/creatures/aphid-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.parasite",
+      "file": "public/audio/sfx/creatures/parasite-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.centipede",
+      "file": "public/audio/sfx/creatures/centipede-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.queen",
+      "file": "public/audio/sfx/creatures/queen-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.cocoon",
+      "file": "public/audio/sfx/creatures/cocoon-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.spider",
+      "file": "public/audio/sfx/creatures/spider-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.corpseSpider",
+      "file": "public/audio/sfx/creatures/corpse-spider-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.wasp",
+      "file": "public/audio/sfx/creatures/wasp-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.bat",
+      "file": "public/audio/sfx/creatures/bat-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.mantis",
+      "file": "public/audio/sfx/creatures/mantis-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.crab",
+      "file": "public/audio/sfx/creatures/crab-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.beetle",
+      "file": "public/audio/sfx/creatures/beetle-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.raptor",
+      "file": "public/audio/sfx/creatures/raptor-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.moth",
+      "file": "public/audio/sfx/creatures/moth-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.ghoul",
+      "file": "public/audio/sfx/creatures/ghoul-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.jellyfish",
+      "file": "public/audio/sfx/creatures/jellyfish-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.mimic",
+      "file": "public/audio/sfx/creatures/mimic-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.eel",
+      "file": "public/audio/sfx/creatures/eel-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.worm",
+      "file": "public/audio/sfx/creatures/worm-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.alert.slug",
+      "file": "public/audio/sfx/creatures/slug-alert.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.hit.shell",
+      "file": "public/audio/sfx/impacts/hit-shell.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.hit.flesh",
+      "file": "public/audio/sfx/impacts/hit-flesh.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.armor",
+      "file": "public/audio/sfx/impacts/armor.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.death.shell",
+      "file": "public/audio/sfx/impacts/death-shell.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.death.flesh",
+      "file": "public/audio/sfx/impacts/death-flesh.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.death.burst",
+      "file": "public/audio/sfx/impacts/death-burst.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.sever",
+      "file": "public/audio/sfx/impacts/sever.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.execute",
+      "file": "public/audio/sfx/impacts/execute.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.explosion",
+      "file": "public/audio/sfx/impacts/explosion.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.hurt",
+      "file": "public/audio/sfx/player/hurt.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.tinnitus",
+      "file": "public/audio/sfx/player/tinnitus.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.dash",
+      "file": "public/audio/sfx/player/dash.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.step.metal",
+      "file": "public/audio/sfx/player/step-metal.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.step.concrete",
+      "file": "public/audio/sfx/player/step-concrete.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.step.slime",
+      "file": "public/audio/sfx/player/step-slime.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.heartbeat",
+      "file": "public/audio/sfx/player/heartbeat.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.coin",
+      "file": "public/audio/sfx/ui/coin.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.ammo",
+      "file": "public/audio/sfx/ui/ammo.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.health",
+      "file": "public/audio/sfx/ui/health.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.battery",
+      "file": "public/audio/sfx/ui/battery.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.gate",
+      "file": "public/audio/sfx/ui/gate.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.gateOpen",
+      "file": "public/audio/sfx/ui/gate-open.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.countdown",
+      "file": "public/audio/sfx/ui/countdown.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.win",
+      "file": "public/audio/sfx/ui/win.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.death",
+      "file": "public/audio/sfx/ui/death.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.upgrade",
+      "file": "public/audio/sfx/ui/upgrade.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.purchase",
+      "file": "public/audio/sfx/ui/purchase.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.combo",
+      "file": "public/audio/sfx/ui/combo.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.adrenaline",
+      "file": "public/audio/sfx/ui/adrenaline.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    },
+    {
+      "id": "effects.empty",
+      "file": "public/audio/sfx/ui/empty.ogg",
+      "reason": "Not generated: the single Monet test-session request failed with agent_unavailable before returning artifacts; no retry was made."
+    }
+  ],
+  "rejected": []
+}

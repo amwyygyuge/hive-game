@@ -1,16 +1,10 @@
 import type { InputFrame, Vec2, WeaponId } from '../contracts';
+import { DEFAULT_BINDINGS, type KeyBindings } from './Preferences';
 
-const KEY = {
-  up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', dash: 'Space',
-  reload: 'KeyR', interact: 'KeyE', execute: 'KeyF', adrenaline: 'KeyQ',
-  pause: 'Escape', map: 'Tab',
-} as const;
+const KEY = {...DEFAULT_BINDINGS,pause:'Escape',map:'Tab'} as const;
 const WEAPON_KEYS: Record<string, WeaponId> = {
   Digit1: 'pistol', Digit2: 'smg', Digit3: 'shotgun', Digit4: 'pulse', Digit5: 'rocket',
 };
-const GAME_KEYS: Readonly<Record<string, boolean>> = Object.fromEntries(
-  [...Object.values(KEY), ...Object.keys(WEAPON_KEYS)].map((key) => [key, true]),
-);
 const PRIMARY_BUTTON = 0;
 
 interface InputCallbacks {
@@ -26,6 +20,7 @@ export class InputController {
   private readonly pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   private readonly lifecycle = new AbortController();
   private isFiring = false;
+  private readonly keys:KeyBindings & {pause:string;map:string}={...KEY};
 
   constructor(private readonly canvas: HTMLElement, private readonly callbacks: InputCallbacks) {
     const options = { signal: this.lifecycle.signal };
@@ -39,14 +34,16 @@ export class InputController {
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), options);
   }
 
+  setBindings(bindings:KeyBindings):void {this.clear();Object.assign(this.keys,bindings);}
+
   readFrame(aimFromScreen: (x: number, y: number) => Vec2): InputFrame {
     const frame: InputFrame = {
-      moveX: Number(this.held.has(KEY.right)) - Number(this.held.has(KEY.left)),
-      moveZ: Number(this.held.has(KEY.down)) - Number(this.held.has(KEY.up)),
+      moveX: Number(this.held.has(this.keys.right)) - Number(this.held.has(this.keys.left)),
+      moveZ: Number(this.held.has(this.keys.down)) - Number(this.held.has(this.keys.up)),
       aim: aimFromScreen(this.pointer.x, this.pointer.y), isFiring: this.isFiring,
-      dash: this.pressed.has(KEY.dash), reload: this.pressed.has(KEY.reload),
-      interact: this.pressed.has(KEY.interact), execute: this.pressed.has(KEY.execute),
-      adrenaline: this.pressed.has(KEY.adrenaline),
+      dash: this.pressed.has(this.keys.dash), reload: this.pressed.has(this.keys.reload),
+      interact: this.pressed.has(this.keys.interact), execute: this.pressed.has(this.keys.execute),
+      adrenaline: this.pressed.has(this.keys.adrenaline),
     };
     this.pressed.clear();
     return frame;
@@ -66,8 +63,8 @@ export class InputController {
   private readonly pressKey = (event: KeyboardEvent): void => {
     const target = event.target;
     const isFormControl = target instanceof HTMLInputElement || target instanceof HTMLSelectElement;
-    const isButtonActivation = target instanceof HTMLButtonElement && event.code === KEY.dash;
-    if (isFormControl || isButtonActivation || !GAME_KEYS[event.code]) return;
+    const isButtonActivation = target instanceof HTMLButtonElement && event.code === 'Space';
+    if (isFormControl || isButtonActivation || (!Object.values(this.keys).includes(event.code)&&!WEAPON_KEYS[event.code])) return;
     event.preventDefault();
     if (event.repeat) return;
     switch (event.code) {

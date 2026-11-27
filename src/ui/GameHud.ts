@@ -2,6 +2,7 @@ import type { AudioLevels, GameAction, GameSnapshot, UpgradeId, WeaponId } from 
 import { RULES, SHOP_ITEMS, UPGRADES, WEAPONS } from '../domain/config';
 import { TacticalMap } from './TacticalMap';
 import { formatTime, percent, renderIntro, renderPause, renderResult, renderShop, renderUpgrade } from './templates';
+import { DEFAULT_BINDINGS, type KeyBindings } from '../app/Preferences';
 
 const HUD_INTERVAL = 0.1;
 const ADRENALINE_MAX = RULES.adrenalineKills;
@@ -14,7 +15,7 @@ const SUPPLY_IDS: Readonly<Record<string, boolean>> = Object.fromEntries(Object.
 const AUDIO_STATUS_SELECTOR = '.audio-panel p';
 const FOCUSABLE = 'button:not(:disabled), input, [tabindex="0"]';
 
-interface HudCallbacks { action: (action: GameAction) => void; levels: (levels: AudioLevels) => void }
+interface HudCallbacks { action: (action: GameAction) => void; levels: (levels: AudioLevels) => void;initialLevels?:AudioLevels }
 
 function requireElement<T extends HTMLElement>(root: ParentNode, selector: string): T {
   const element = root.querySelector<T>(selector);
@@ -34,8 +35,10 @@ export class GameHud {
   private elapsed = 0;
   private isLoaded = false;
   private displayedBatteries = -1;
+  private keyHints:Record<string,string>={};
 
   constructor(private readonly root: HTMLElement, private readonly callbacks: HudCallbacks) {
+    Object.assign(this.levels,callbacks.initialLevels??DEFAULT_LEVELS);
     root.innerHTML = this.renderShell();
     this.viewport = requireElement(root, '#viewport');
     this.overlay = requireElement(root, '#overlay');
@@ -95,7 +98,7 @@ export class GameHud {
       <div class="screen-grain" aria-hidden="true"></div><div class="damage-vignette" aria-hidden="true"></div>
       <header class="brand-bar"><a href="./" aria-label="深层巢穴首页">HIVE<span>/</span>BELOW</a><span class="build-label">深层巢穴 · 生存协议</span>
       <div class="header-actions"><button class="icon-button" data-action="pause" aria-label="暂停游戏">Ⅱ</button><button class="icon-button" data-ui="audio" aria-label="声音设置" aria-expanded="false">声音</button></div></header>
-      <section class="audio-panel" hidden aria-label="声音设置"><h2>声音控制</h2>${(['music', 'effects', 'ambience'] as const).map((channel) => `<label>${{ music: '配乐', effects: '音效', ambience: '环境' }[channel]}<input type="range" min="0" max="1" step="0.05" value="${DEFAULT_LEVELS[channel]}" data-channel="${channel}" aria-label="${channel}" /></label>`).join('')}<label class="mute-control"><input type="checkbox" data-channel="isMuted" /> 总静音</label><p>首次点击进入后启用声音。</p></section>
+      <section class="audio-panel" hidden aria-label="声音设置"><h2>声音控制</h2>${(['music', 'effects', 'ambience'] as const).map((channel) => `<label>${{ music: '配乐', effects: '音效', ambience: '环境' }[channel]}<input type="range" min="0" max="1" step="0.05" value="${this.levels[channel]}" data-channel="${channel}" aria-label="${channel}" /></label>`).join('')}<label class="mute-control"><input type="checkbox" data-channel="isMuted" ${this.levels.isMuted?'checked':''}/> 总静音</label><p>首次点击进入后启用声音。</p></section>
       <div id="hud" hidden>
         <section class="objective"><p class="eyebrow">PRIMARY OBJECTIVE</p><h2 data-hud="objective">回收供能电池</h2><div class="battery-track" data-hud="batteries"></div><p data-hud="gate">六块电池，一条生路。</p></section>
         <section class="run-info"><span data-hud="region"></span><b data-hud="time">00:00</b><span data-hud="kills">0 击杀</span></section>
@@ -114,6 +117,21 @@ export class GameHud {
     status.textContent = `声音启用失败：${error instanceof Error ? error.message : String(error)}。可继续游玩，点击继续时重试。`;
   }
 
+  setBindings(bindings:KeyBindings):void {
+    const label=(code:string):string=>code.replace('Key','').replace('Space','空格');
+    this.keyHints=Object.fromEntries(Object.entries(DEFAULT_BINDINGS).map(([action,code])=>[label(code),label(bindings[action as keyof KeyBindings])]));
+    const movement=[bindings.up,bindings.left,bindings.down,bindings.right].map(label).join(' ');
+    this.keyHints.WASD=movement;this.keyHints['W A S D']=movement;this.applyKeyLabels();
+  }
+
+  private applyKeyLabels():void {
+    for(const key of this.root.querySelectorAll<HTMLElement>('kbd')) {
+      key.dataset.original??=key.textContent??'';key.textContent=this.keyHints[key.dataset.original]??key.dataset.original;
+    }
+  }
+
+  private formatHint(text:string):string {return text.replace(/\b[REFQ]\b|空格/g,key=>this.keyHints[key]??key);}
+
   private updateOverlay(snapshot: GameSnapshot): void {
     const key = `${snapshot.phase}:${snapshot.isShopOpen}:${snapshot.player.level}:${snapshot.player.ownedWeapons.join(',')}:${snapshot.player.silenced}`;
     if (key === this.overlayKey) return;
@@ -128,6 +146,7 @@ export class GameHud {
     this.overlay.setAttribute('aria-label', snapshot.isShopOpen ? '补给终端' : '游戏菜单');
     this.root.dataset.phase = snapshot.phase;
     this.applyOverlayFocus(snapshot);
+    this.applyKeyLabels();
   }
 
   private applyOverlayFocus(snapshot: GameSnapshot): void {
@@ -165,7 +184,8 @@ export class GameHud {
       combo: player.combo > 1 ? `${player.combo} 连杀 / ×${player.multiplier}` : '', message: snapshot.message,
     };
     for (const [key, value] of Object.entries(values)) {
-      if (this.elements[key].textContent !== value) this.elements[key].textContent = value;
+      const formatted=this.formatHint(value);
+      if (this.elements[key].textContent !== formatted) this.elements[key].textContent = formatted;
     }
     this.elements['health-bar'].style.width = percent(player.hp, player.maxHp);
     this.elements['xp-bar'].style.width = percent(player.xp, player.nextXp);
@@ -178,8 +198,8 @@ export class GameHud {
     this.updateBatteryTrack(snapshot);
     this.elements.objective.textContent = snapshot.gatePhase === 'locked' ? '回收供能电池' : '返回大门 · 准备撤离';
     const gateText = { locked: '拔出电池会让巢穴断电。', opening: `虫群狂暴 · 开门剩余 ${Math.ceil(snapshot.gateRemaining)} 秒`, open: '大门已开！穿过南侧出口。' };
-    this.elements.gate.textContent = snapshot.batteriesCollected === 6 && snapshot.gatePhase === 'locked' ? '六块已齐，返回南侧大门按 E 安装。' : gateText[snapshot.gatePhase];
-    this.elements.hint.textContent = this.getInteractionHint(snapshot);
+    this.elements.gate.textContent = this.formatHint(snapshot.batteriesCollected === 6 && snapshot.gatePhase === 'locked' ? '六块已齐，返回南侧大门按 E 安装。' : gateText[snapshot.gatePhase]);
+    this.elements.hint.textContent = this.formatHint(this.getInteractionHint(snapshot));
   }
 
   private updateBoss(snapshot:GameSnapshot):void {

@@ -45,9 +45,10 @@ export class EventSounds {
   private route(event: GameEvent, snapshot: GameSnapshot): void {
     switch (event.type) {
       case 'shot': this.shot(event, snapshot); break;
-      case 'hit': this.hit(event, snapshot); break;
+      case 'hit': this.hit(event); break;
       case 'kill': this.kill(event); break;
-      case 'enemyCue': this.enemyCue(event); break;
+      case 'enemyCue':case 'enemyWarning': this.enemyCue(event); break;
+      case 'enemyAttack': this.enemyAttack(event); break;
       case 'step': this.step(event, snapshot); break;
       case 'reload': this.reload(event, snapshot); break;
       case 'pickup': this.pickup(event); break;
@@ -73,16 +74,20 @@ export class EventSounds {
     const quiet = event.silenced ?? snapshot.player.silenced;
     this.options.player.play({ id: `${quiet ? 'quiet' : 'gun'}.${weapon}`, position: event, range: WEAPON_RANGE[weapon] * (quiet ? 0.2 : 1), gain: quiet ? 0.6 : 0.8, priority: 3 });
   }
-  private hit(event: GameEvent, snapshot: GameSnapshot): void {
-    const crab = event.kind === 'crab' ? snapshot.enemies.find((enemy) => enemy.kind === 'crab' && Math.hypot(enemy.x - event.x, enemy.z - event.z) < 2) : undefined;
-    const facing = crab ? Math.atan2(snapshot.player.x - crab.x, snapshot.player.z - crab.z) : 0;
-    const armor = crab && Math.cos(facing - crab.angle) > 0.45;
-    const id: SoundId = armor ? 'armor' : event.kind && ARMORED.includes(event.kind) ? 'hit.shell' : 'hit.flesh';
+  private hit(event: GameEvent): void {
+    const id: SoundId = event.hit?.isArmored ? 'armor' : event.kind && ARMORED.includes(event.kind) ? 'hit.shell' : 'hit.flesh';
     this.options.player.play({ id, position: event, range: 17, gain: 0.3 + unit((event.value ?? 10) / 40) * 0.4, priority: 2 });
   }
   private kill(event: GameEvent): void {
     const id: SoundId = event.kind && BURSTING.includes(event.kind) ? 'death.burst' : event.kind && ARMORED.includes(event.kind) ? 'death.shell' : 'death.flesh';
     this.options.player.play({ id, position: event, range: 22, gain: 0.65, priority: 2 });
+  }
+  private enemyAttack(event:GameEvent):void {
+    if(event.kind==='worm'&&event.state==='exposed') {
+      this.options.player.play({id:'explosion',position:event,range:32,gain:0.5,priority:5});return;
+    }
+    if(!event.kind) return;
+    this.options.player.play({id:`cue.${event.kind}`,position:event,range:12,gain:0.45,priority:4});
   }
   private enemyCue(event: GameEvent): void {
     if (!event.kind) return;

@@ -48,5 +48,10 @@ export class Lighting {
   }
 
   flashMuzzle(position: Vector3): void { this.muzzleRemaining = 0.08; this.muzzleLight.position.copy(position); }
+  dispose():void {
+    this.flashlight.shadow.map?.dispose();
+    for(const light of [this.hemisphere,this.flashlight,this.muzzleLight,this.explosionLight]) {light.removeFromParent();light.dispose();}
+    this.flashlight.target.removeFromParent();
+  }
   flashExplosion(position: Vector3): void { this.explosionRemaining = 0.4; this.explosionLight.position.copy(position); }
 }

@@ -45,9 +45,16 @@ export class Lighting {
     const dz = options.aim.z - options.player.z;
     const length = Math.max(0.001, Math.hypot(dx, dz));
     this.flashlight.position.set(options.player.x, RENDER.flashlightHeight, options.player.z);
-    this.flashlight.target.position.set(options.player.x + (dx / length) * 6, RENDER.flashlightHeight * 0.6, options.player.z + (dz / length) * 6);
+    // Handheld sway and breathing: a few tenths of a degree plus a couple percent intensity, enough to feel alive.
+    const sway = Math.sin(options.elapsed * 1.7) * 0.09 + Math.sin(options.elapsed * 4.3 + 0.7) * 0.04;
+    const handheld = 1 + Math.sin(options.elapsed * 2.3) * 0.018 + Math.sin(options.elapsed * 7.7 + 1.3) * 0.03;
+    this.flashlight.target.position.set(
+      options.player.x + (dx / length) * 6 + (-dz / length) * sway,
+      RENDER.flashlightHeight * 0.6,
+      options.player.z + (dz / length) * 6 + (dx / length) * sway,
+    );
     this.flashlight.target.updateMatrixWorld();
-    this.flashlight.intensity = damp(this.flashlight.intensity, { target: RENDER.flashlightIntensity * (0.55 + RENDER.fill[stage] * 0.6), speed: 3, dt: options.dt });
+    this.flashlight.intensity = damp(this.flashlight.intensity, { target: RENDER.flashlightIntensity * (0.55 + RENDER.fill[stage] * 0.6) * handheld, speed: 3, dt: options.dt });
     this.muzzleRemaining = Math.max(0, this.muzzleRemaining - options.dt);
     this.muzzleLight.intensity = this.muzzleRemaining > 0 ? (this.muzzleRemaining / 0.08) * 26 * this.muzzleScale : damp(this.muzzleLight.intensity, { target: 0, speed: MUZZLE_DECAY, dt: options.dt });
     this.explosionRemaining = Math.max(0, this.explosionRemaining - options.dt);

@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial, Vector3,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial, Vector2, Vector3,
   type PointLight, type SpotLight,
 } from 'three';
 import { POINT_ATTENUATION_GLSL, SPOT_ATTENUATION_GLSL, SpotLightSampler } from './LightSampling';
@@ -20,6 +20,8 @@ const MAX_SCALE = 1.45;
 const VERTEX_SHADER = `uniform float time;
 uniform float pixelRatio;
 uniform float pointSize;
+uniform vec2 worldMin;
+uniform vec2 worldSize;
 uniform vec3 flashPosition;
 uniform vec3 flashDirection;
 uniform float flashIntensity;
@@ -45,6 +47,8 @@ ${POINT_ATTENUATION_GLSL}
 void main() {
   float phase = time * 0.15 + aSeed * 6.2831853;
   vec3 point = position + vec3(sin(phase) * 0.22, sin(phase * 0.7 + 1.3) * 0.1, cos(phase * 0.83) * 0.22);
+  vec2 wind = vec2(cos(time * 0.05), sin(time * 0.05)) * time * 0.12;
+  point.xz = mod(point.xz + wind - worldMin, worldSize) + worldMin;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(point, 1.0);
   gl_PointSize = max(1.0, pixelRatio * pointSize * mix(${MIN_SCALE}, ${MAX_SCALE}, aScale));
 
@@ -54,6 +58,7 @@ void main() {
   vec3 lamp = texture2D(lampMap, (point.xz - lampMin) / lampSize).rgb;
   float lampHeight = 1.0 - smoothstep(0.6, 3.4, point.y) * ${LAMP_HEIGHT_FADE};
   vGlow = flash * ${FLASH_GLOW} + muzzle * ${MUZZLE_GLOW} + explosion * ${EXPLOSION_GLOW} + dot(lamp, vec3(0.3333)) * lampStrength * lampHeight;
+  vGlow *= 0.65 + 0.35 * sin(time * 1.9 + aSeed * 37.0);
 }`;
 
 const FRAGMENT_SHADER = `uniform vec3 color;
@@ -105,6 +110,8 @@ export class DustMotes {
         time: { value: 0 },
         pixelRatio: { value: 1 },
         pointSize: { value: BASE_POINT_SIZE },
+        worldMin: { value: new Vector2(-options.world.width / 2, -options.world.depth / 2) },
+        worldSize: { value: new Vector2(options.world.width, options.world.depth) },
         color: { value: new Color(0xe8dcc0) },
         flashPosition: { value: new Vector3() },
         flashDirection: { value: new Vector3(0, 0, -1) },

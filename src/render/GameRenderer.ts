@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Color, Fog, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Color, PCFSoftShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FrameTiming, GameEvent, GameSnapshot, Vec2 } from '../contracts';
 import { AssetLibrary } from './AssetLibrary';
 import { CameraRig } from './CameraRig';
@@ -10,6 +10,8 @@ import { SceneObjects } from './SceneObjects';
 import { CombatEffects } from './CombatEffects';
 import { ENEMY_MODELS, RENDER } from './config';
 import { ImpactOverlay } from './ImpactOverlay';
+import { PostProcessingPipeline } from './PostProcessing';
+import { SceneEnvironment } from './SceneEnvironment';
 
 import { WeaponFeedback } from './WeaponFeedback';
 import { CorpseManager } from './CorpseManager';
@@ -26,7 +28,9 @@ export class GameRenderer {
   private readonly camera:CameraRig;
   private readonly lighting:Lighting;
   private readonly impacts:ImpactOverlay;
-  private readonly textures=new ProceduralTextures();
+  private readonly textures:ProceduralTextures;
+  private readonly pipeline:PostProcessingPipeline;
+  private readonly environment:SceneEnvironment;
   private readonly actors=new Map<number,ActorView>();
   private readonly corpses=new CorpseManager();
   private readonly debris=new DebrisPool();
@@ -46,19 +50,23 @@ export class GameRenderer {
   private elapsed=0;
   private isDisposed=false;
   private isLost=false;
-  private power:number[]=[];
-  private powerStage=-1;
   private hasInitialized=false;
+  private pixelRatio=1;
 
   constructor(private readonly container:HTMLElement,private readonly hooks?:ContextHooks) {
     this.engine=new WebGLRenderer({antialias:true,powerPreference:'high-performance'});
     // getExtension may return null after context loss; retain the restoration capability beforehand.
     this.contextRecovery=this.engine.getContext().getExtension('WEBGL_lose_context');
     this.engine.outputColorSpace=SRGBColorSpace;this.engine.toneMapping=ACESFilmicToneMapping;this.engine.toneMappingExposure=1.35;
+    this.engine.shadowMap.type=PCFSoftShadowMap;
+    this.textures=new ProceduralTextures({anisotropy:Math.min(8,this.engine.capabilities.getMaxAnisotropy())});
+    this.environment=new SceneEnvironment({renderer:this.engine,scene:this.scene,texture:this.textures.environment,intensity:RENDER.environmentIntensity});
     this.impacts=new ImpactOverlay(container);this.engine.domElement.setAttribute('aria-hidden','true');container.append(this.engine.domElement);
     this.scene.background=new Color(RENDER.background);this.camera=new CameraRig(container);
-    this.lighting=new Lighting(this.scene,this.engine);this.scene.fog=new Fog(RENDER.background,25,65);
-    this.scene.add(this.corpses.group,this.debris.group);this.setPreferences({quality:'high',screenShake:true});
+    this.lighting=new Lighting({scene:this.scene,flashlightCookie:this.textures.flashlightCookie});
+    this.pipeline=new PostProcessingPipeline({renderer:this.engine,scene:this.scene,camera:this.camera.camera,size:{width:container.clientWidth,height:container.clientHeight},quality:'high'});
+    this.scene.add(this.corpses.group,this.debris.group);
+    this.setPreferences({quality:'high',screenShake:true});
     this.engine.domElement.addEventListener('webglcontextlost',this.loseContext,{signal:this.lifecycle.signal});
     this.engine.domElement.addEventListener('webglcontextrestored',this.restoreContext,{signal:this.lifecycle.signal});
   }
@@ -68,7 +76,7 @@ export class GameRenderer {
     if(this.isDisposed||this.hasInitialized) return;
     this.world=new World({scene:this.scene,snapshot,textures:this.textures,assets:this.assets});
     this.objects=new SceneObjects(this.assets,snapshot);this.scene.add(this.objects.group);
-    this.effects=new CombatEffects(this.scene,this.textures);this.effects.seedScenery(snapshot);
+    this.effects=new CombatEffects(this.scene,this.textures);this.effects.seedScenery(snapshot);this.effects.setPixelRatio(this.pixelRatio);
     this.player=new ActorView(this.assets,{});this.scene.add(this.player.group);
     this.camera.update({player:snapshot.player,aim:this.aim,dt:1});this.hasInitialized=true;this.assets.preload();
   }
@@ -90,7 +98,7 @@ export class GameRenderer {
     this.objects.update(snapshot);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});
     this.debris.update(timing.worldDelta);this.updateLight(snapshot,timing.playerDelta);this.world.updateGate(snapshot.gatePhase);
     this.impacts.update(this.camera.camera,{dt:timing.playerDelta,events});this.debug?.update(snapshot);
-    if(!this.feedback.isHoldingFrame||timing.isPaused) this.engine.render(this.scene,this.camera.camera);
+    if(!this.feedback.isHoldingFrame||timing.isPaused) this.pipeline.render({elapsed:this.elapsed});
   }
 
   private consumeEvents(events:readonly GameEvent[],snapshot:GameSnapshot):void {
@@ -131,21 +139,24 @@ export class GameRenderer {
     this.lighting.update({batteriesCollected:snapshot.batteriesCollected,player:this.playerPose,aim:this.aim,elapsed:this.elapsed,dt});
     this.lighting.flashlight.distance=snapshot.player.flashlightRange*1.7;
     this.world!.wallUniforms.player.value.copy(this.playerPosition);this.world!.wallUniforms.camera.value.copy(this.camera.camera.position);
-    if(this.powerStage!==snapshot.batteriesCollected) {this.powerStage=snapshot.batteriesCollected;this.power=snapshot.world.regions.map(region=>this.getPower(region.id));}
-    this.world!.updateLamps({player:this.playerPosition,power:this.power,elapsed:this.elapsed});
-  }
-  private getPower(region:number):number {
-    if(this.powerStage>=5) return 0;
-    return this.powerStage>=3?(region%2===0?0:0.15):Math.max(0.25,1-this.powerStage*0.28);
+    this.world!.setLightStage(snapshot.batteriesCollected);
+    this.world!.lampLightmap.uniforms.time.value=this.elapsed;
   }
   setPreferences(options:{quality:'low'|'high';screenShake:boolean}):void {
     this.feedback.isReducedMotion=!options.screenShake||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.engine.setPixelRatio(Math.min(options.quality==='low'?1:RENDER.maxPixelRatio,window.devicePixelRatio));
-    this.engine.shadowMap.enabled=options.quality==='high';this.resize();
+    this.pixelRatio=Math.min(options.quality==='low'?1:RENDER.maxPixelRatio,window.devicePixelRatio);
+    this.engine.setPixelRatio(this.pixelRatio);
+    this.engine.shadowMap.enabled=options.quality==='high';
+    this.pipeline.setQuality(options.quality);this.effects?.setPixelRatio(this.pixelRatio);this.resize();
   }
   aimFromScreen(clientX:number,clientY:number):Vec2 {return this.camera.aimFromScreen(clientX,clientY);}
-  resize():void {this.camera.resize();this.engine.setSize(this.container.clientWidth,this.container.clientHeight);}
-  getDiagnostics():object {return {assets:this.assets.getDiagnostics(),actors:this.actors.size,corpses:this.corpses.getDiagnostics(),debris:this.debris.activeCount,contextLost:this.isLost,calls:this.engine.info.render.calls,triangles:this.engine.info.render.triangles,geometries:this.engine.info.memory.geometries,textures:this.engine.info.memory.textures};}
+  resize():void {
+    this.camera.resize();
+    const width=this.container.clientWidth,height=this.container.clientHeight;
+    this.engine.setSize(width,height);
+    this.pipeline.setSize({width,height,pixelRatio:this.pixelRatio});
+  }
+  getDiagnostics():object {return {assets:this.assets.getDiagnostics(),actors:this.actors.size,corpses:this.corpses.getDiagnostics(),debris:this.debris.activeCount,contextLost:this.isLost,post:{bloom:this.pipeline.isBloomEnabled},calls:this.pipeline.sceneStats.calls,triangles:this.pipeline.sceneStats.triangles,geometries:this.engine.info.memory.geometries,textures:this.engine.info.memory.textures};}
   private readonly loseContext=(event:Event):void=>{event.preventDefault();this.isLost=true;this.hooks?.lost();};
   private readonly restoreContext=():void=>{
     void this.engine.compileAsync(this.scene,this.camera.camera).then(()=>{if(!this.isDisposed) {this.isLost=false;this.hooks?.restored();}}).catch(error=>this.hooks?.failed(error));
@@ -162,6 +173,6 @@ export class GameRenderer {
     if(this.isDisposed) return;
     this.isDisposed=true;this.lifecycle.abort();this.debug?.dispose();this.resetRun();
     this.player?.dispose();this.objects?.dispose();this.world?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();
-    this.assets.dispose();this.textures.dispose();this.lighting.dispose();this.engine.dispose();this.engine.domElement.remove();
+    this.pipeline.dispose();this.environment.dispose();this.assets.dispose();this.textures.dispose();this.lighting.dispose();this.engine.dispose();this.engine.domElement.remove();
   }
 }

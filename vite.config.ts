@@ -5,5 +5,5 @@ export default defineConfig({
     target: 'es2022', assetsInlineLimit: 0,
     rollupOptions: { output: { manualChunks: { three: ['three', 'three/examples/jsm/loaders/GLTFLoader.js'] } } },
   },
-  server: { port: 5173, strictPort: true },
+  server: { port: 5151, strictPort: true },
 });

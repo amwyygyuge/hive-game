@@ -16,7 +16,7 @@
 ```sh
 pnpm install
 pnpm dev
-# http://127.0.0.1:5173
+# http://127.0.0.1:5151（局域网用 Vite 打印的 Network 地址）
 
 pnpm check
 pnpm test

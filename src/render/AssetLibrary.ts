@@ -7,6 +7,8 @@ import { ENEMY_MODELS, MODEL, WEAPON_MODELS } from './config';
 import { AssetManager } from '../app/AssetManager';
 const URLS = import.meta.glob<string>('/assets-tuned/*.glb', { query: '?url', import: 'default', eager: true });
 const LOAD_CONCURRENCY = 4;
+// With an environment probe present, glossier/metal parts can catch highlights; the clamp only stops mirror-like Polyfork defaults.
+const MATERIAL_LIMITS = { minRoughness: 0.42, maxMetalness: 0.7 } as const;
 interface Asset { gltf: GLTF; bounds: Box3; size: Vector3 }
 export interface ModelInstance { root: Group; asset: Asset; mixer: AnimationMixer; materials: MeshStandardMaterial[]; dispose: () => void }
 
@@ -63,7 +65,7 @@ export class AssetLibrary {
       if(!(object instanceof Mesh)) return;
       object.castShadow=true;object.receiveShadow=true;object.frustumCulled=!(object instanceof SkinnedMesh);
       for(const material of Array.isArray(object.material)?object.material:[object.material]) {
-        if(material instanceof MeshStandardMaterial) {material.roughness=Math.max(material.roughness,0.68);material.metalness=Math.min(material.metalness,0.45);}
+        if(material instanceof MeshStandardMaterial) {material.roughness=Math.max(material.roughness,MATERIAL_LIMITS.minRoughness);material.metalness=Math.min(material.metalness,MATERIAL_LIMITS.maxMetalness);}
       }
     });
     const bounds=new Box3().setFromObject(gltf.scene);

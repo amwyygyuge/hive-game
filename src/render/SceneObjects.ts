@@ -1,9 +1,10 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, PointLight, RingGeometry, SphereGeometry } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, SpotLight } from 'three';
 import type { GameSnapshot, HazardView } from '../contracts';
 import { AssetLibrary, type ModelInstance } from './AssetLibrary';
 import { MODEL } from './config';
 
 const SIGNAL={battery:0xa7ee70,shop:0xf1ce8b,alarm:0xe95e4f} as const;
+const BATTERY_GLOW={available:1.8,idle:0.06} as const;
 const POOL_COLORS:Record<HazardView['kind'],number>={acid:0x8fc63b,fire:0xec6d29,slime:0x477564,water:0x3a6975,warning:0xed6744};
 interface Item {group:Group;model:ModelInstance|null}
 
@@ -16,11 +17,13 @@ export class SceneObjects {
   private readonly usedItems=new Set<number>();
   private readonly usedHazards=new Set<number>();
   private readonly pickupMaterials={coin:new MeshBasicMaterial({color:0xe8c778}),ammo:new MeshBasicMaterial({color:0xa2dce6}),health:new MeshBasicMaterial({color:0xe68f83})};
-  private readonly signalLights:PointLight[]=[];
 
   constructor(private readonly assets:AssetLibrary,snapshot:GameSnapshot) {
+    // Downward spots: a point light here leaked onto wall tops and through partitions, reading as light inside solid rock.
     for(const [point,color] of [[snapshot.world.shop,SIGNAL.shop],[snapshot.world.gate,SIGNAL.battery]] as const) {
-      const light=new PointLight(color,28,12,1.5);light.position.set(point.x,2.7,point.z);this.signalLights.push(light);this.group.add(light);
+      const light=new SpotLight(color,26,9,1.05,0.55,1.4);
+      light.position.set(point.x,3.2,point.z);light.target.position.set(point.x,0,point.z);
+      this.group.add(light,light.target);
     }
     for(const decoration of snapshot.world.decorations) {
       if(decoration.model===MODEL.shop) continue;
@@ -37,7 +40,7 @@ export class SceneObjects {
       used.add(battery.id);
       const item=this.obtain(battery.id,MODEL.battery);
       item.group.visible=!battery.isCollected;item.group.position.set(battery.x,0,battery.z);item.group.scale.setScalar(0.5);
-      item.model?.materials.forEach(material=>{material.emissive.set(battery.isAvailable?SIGNAL.battery:0x384d30);material.emissiveIntensity=battery.isAvailable?0.3:0.06;});
+      item.model?.materials.forEach(material=>{material.emissive.set(battery.isAvailable?SIGNAL.battery:0x384d30);material.emissiveIntensity=battery.isAvailable?BATTERY_GLOW.available:BATTERY_GLOW.idle;});
     }
     for(const prop of snapshot.props) {
       used.add(prop.id);const item=this.obtain(prop.id,MODEL[prop.kind]);

@@ -1,129 +1,248 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, ClampToEdgeWrapping, EquirectangularReflectionMapping, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
 
-const TEXTURE_SIZE = 256;
-const TILE_GRID = 64;
+const TEXTURE_SIZE = 512;
+const TILE_COUNT = 4;
+const TILE_GRID = TEXTURE_SIZE / TILE_COUNT;
+const NOISE_COUNT = 6400;
+const NOISE_GRID = 80;
+const NOISE_CELL = TEXTURE_SIZE / NOISE_GRID;
+const NORMAL_STRENGTH = 2.4;
+const ROUGHNESS_BASE = 0.95;
+const ROUGHNESS_CONTRAST = 0.28;
+const MIN_ROUGHNESS = 0.45;
+const PARTICLE_SIZE = 64;
+const COOKIE_SIZE = 512;
+const ENVIRONMENT_SIZE = { width: 256, height: 128 } as const;
+
+export interface SurfaceMaps {
+  readonly map: CanvasTexture;
+  readonly normalMap: CanvasTexture;
+  readonly roughnessMap: CanvasTexture;
+}
+
+type WrapMode = 'repeat' | 'clamp';
+
+/** All runtime-painted textures: tiled floor/wall PBR sets, decals, particle sprite, flashlight cookie and the reflection probe source. */
 export class ProceduralTextures {
   private seed = 28741;
-  readonly floor = this.makeFloor();
-  readonly wall = this.makeWall();
-  readonly glow = this.makeGlow();
-  readonly blood = this.makeBlood();
-  private readonly textures = [this.floor, this.wall, this.glow, this.blood];
+  readonly floor: SurfaceMaps;
+  readonly wall: SurfaceMaps;
+  readonly blood: CanvasTexture;
+  readonly particle: CanvasTexture;
+  readonly flashlightCookie: CanvasTexture;
+  readonly environment: CanvasTexture;
+  private readonly textures: Texture[] = [];
+
+  constructor(private readonly options: { anisotropy: number }) {
+    this.floor = this.makeSurface(this.paintFloor());
+    this.wall = this.makeSurface(this.paintWall());
+    this.blood = this.makeBlood();
+    this.particle = this.makeParticle();
+    this.flashlightCookie = this.makeFlashlightCookie();
+    this.environment = this.makeEnvironment();
+    for (const maps of [this.floor, this.wall]) this.textures.push(maps.map, maps.normalMap, maps.roughnessMap);
+    this.textures.push(this.blood, this.particle, this.flashlightCookie, this.environment);
+    for (const texture of this.textures) texture.anisotropy = this.options.anisotropy;
+  }
 
   private random(): number {
     this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
     return this.seed / 4294967296;
   }
 
-  private canvas(): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {
+  private canvas(width = TEXTURE_SIZE, height = TEXTURE_SIZE): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {
     const canvas = document.createElement('canvas');
-    canvas.width = TEXTURE_SIZE;
-    canvas.height = TEXTURE_SIZE;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('无法创建程序化纹理');
     return { canvas, context };
   }
 
-  private finish(canvas: HTMLCanvasElement): CanvasTexture {
+  private colorTexture(canvas: HTMLCanvasElement, wrap: WrapMode): CanvasTexture {
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = RepeatWrapping;
-    texture.anisotropy = 4;
+    texture.wrapS = wrap === 'repeat' ? RepeatWrapping : ClampToEdgeWrapping;
+    texture.wrapT = texture.wrapS;
     return texture;
   }
 
+  private dataTexture(canvas: HTMLCanvasElement): CanvasTexture {
+    const texture = new CanvasTexture(canvas);
+    texture.wrapS = RepeatWrapping;
+    texture.wrapT = RepeatWrapping;
+    return texture;
+  }
+
+  private makeSurface(albedo: HTMLCanvasElement): SurfaceMaps {
+    const { normalMap, roughnessMap } = this.deriveSurface(albedo);
+    return { map: this.colorTexture(albedo, 'repeat'), normalMap, roughnessMap };
+  }
+
+  /** One luminance pass feeds both maps: slopes become the normal map, brightness becomes roughness variation. */
+  private deriveSurface(albedo: HTMLCanvasElement): { normalMap: CanvasTexture; roughnessMap: CanvasTexture } {
+    const size = albedo.width;
+    const source = albedo.getContext('2d')?.getImageData(0, 0, size, size).data;
+    if (!source) throw new Error('无法读取程序化纹理像素');
+    const normal = this.canvas(size, size);
+    const roughness = this.canvas(size, size);
+    const normalImage = normal.context.createImageData(size, size);
+    const roughnessImage = roughness.context.createImageData(size, size);
+    const luminance = (x: number, y: number): number => {
+      const index = (((y + size) % size) * size + ((x + size) % size)) * 4;
+      return (source[index] * 0.2126 + source[index + 1] * 0.7152 + source[index + 2] * 0.0722) / 255;
+    };
+    for (const y of Array.from({ length: size }, (_, value) => value)) {
+      for (const x of Array.from({ length: size }, (_, value) => value)) {
+        const index = (y * size + x) * 4;
+        const dx = (luminance(x + 1, y) - luminance(x - 1, y)) * NORMAL_STRENGTH;
+        const dy = (luminance(x, y + 1) - luminance(x, y - 1)) * NORMAL_STRENGTH;
+        const length = Math.hypot(dx, dy, 1);
+        normalImage.data[index] = (-dx / length * 0.5 + 0.5) * 255;
+        normalImage.data[index + 1] = (dy / length * 0.5 + 0.5) * 255;
+        normalImage.data[index + 2] = (1 / length * 0.5 + 0.5) * 255;
+        normalImage.data[index + 3] = 255;
+        const value = Math.min(1, Math.max(MIN_ROUGHNESS, ROUGHNESS_BASE - luminance(x, y) * ROUGHNESS_CONTRAST)) * 255;
+        roughnessImage.data[index] = value;
+        roughnessImage.data[index + 1] = value;
+        roughnessImage.data[index + 2] = value;
+        roughnessImage.data[index + 3] = 255;
+      }
+    }
+    normal.context.putImageData(normalImage, 0, 0);
+    roughness.context.putImageData(roughnessImage, 0, 0);
+    return { normalMap: this.dataTexture(normal.canvas), roughnessMap: this.dataTexture(roughness.canvas) };
+  }
+
   private noise(context: CanvasRenderingContext2D): void {
-    for (const index of Array.from({ length: 6400 }, (_, value) => value)) {
+    for (const index of Array.from({ length: NOISE_COUNT }, (_, value) => value)) {
       const shade = 25 + Math.floor(this.random() * 45);
       context.fillStyle = `rgba(${shade},${shade + 6},${shade + 8},.26)`;
-      context.fillRect((index % 80) * 3.2, Math.floor(index / 80) * 3.2, 3, 3);
+      context.fillRect((index % NOISE_GRID) * NOISE_CELL, Math.floor(index / NOISE_GRID) * NOISE_CELL, 4, 4);
     }
   }
 
-  private makeFloor(): CanvasTexture {
+  private paintFloor(): HTMLCanvasElement {
     const { canvas, context } = this.canvas();
     context.fillStyle = '#526066';
     context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
     this.noise(context);
-    for (const row of [0, 1, 2, 3]) {
-      for (const column of [0, 1, 2, 3]) {
+    for (const row of Array.from({ length: TILE_COUNT }, (_, value) => value)) {
+      for (const column of Array.from({ length: TILE_COUNT }, (_, value) => value)) {
         const x = row * TILE_GRID;
         const y = column * TILE_GRID;
         context.strokeStyle = '#1b292e';
-        context.lineWidth = 2;
-        context.strokeRect(x + 1, y + 1, TILE_GRID - 2, TILE_GRID - 2);
+        context.lineWidth = 4;
+        context.strokeRect(x + 2, y + 2, TILE_GRID - 4, TILE_GRID - 4);
         context.strokeStyle = '#758081';
-        context.lineWidth = 0.7;
-        context.strokeRect(x + 4, y + 4, TILE_GRID - 8, TILE_GRID - 8);
+        context.lineWidth = 1.4;
+        context.strokeRect(x + 8, y + 8, TILE_GRID - 16, TILE_GRID - 16);
         context.fillStyle = '#182328';
-        for (const corner of [[7, 7], [57, 7], [7, 57], [57, 57]]) {
-          context.fillRect(x + corner[0], y + corner[1], 2, 2);
+        for (const corner of [[14, 14], [TILE_GRID - 18, 14], [14, TILE_GRID - 18], [TILE_GRID - 18, TILE_GRID - 18]]) {
+          context.fillRect(x + corner[0], y + corner[1], 4, 4);
         }
       }
     }
-    for (const _ of Array.from({ length: 50 })) {
-      void _;
+    for (const _index of Array.from({ length: 50 }, (_, value) => value)) {
+      void _index;
       context.strokeStyle = 'rgba(10,18,20,.22)';
       context.beginPath();
       context.moveTo(this.random() * TEXTURE_SIZE, this.random() * TEXTURE_SIZE);
       context.lineTo(this.random() * TEXTURE_SIZE, this.random() * TEXTURE_SIZE);
       context.stroke();
     }
-    return this.finish(canvas);
+    return canvas;
   }
 
-  private makeWall(): CanvasTexture {
+  private paintWall(): HTMLCanvasElement {
     const { canvas, context } = this.canvas();
     context.fillStyle = '#586065';
     context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
     this.noise(context);
+    const skirt = TEXTURE_SIZE * 0.7;
     context.fillStyle = '#26343a';
-    context.fillRect(0, 180, TEXTURE_SIZE, 76);
+    context.fillRect(0, skirt, TEXTURE_SIZE, TEXTURE_SIZE - skirt);
     context.fillStyle = '#928057';
-    context.fillRect(0, 180, TEXTURE_SIZE, 14);
-    for (const index of Array.from({ length: 12 }, (_, value) => value)) {
+    context.fillRect(0, skirt, TEXTURE_SIZE, 28);
+    const teeth = 24;
+    for (const index of Array.from({ length: teeth }, (_, value) => value)) {
+      const step = TEXTURE_SIZE / teeth;
       context.fillStyle = '#273034';
       context.beginPath();
-      context.moveTo(index * 25, 180);
-      context.lineTo(index * 25 + 12, 180);
-      context.lineTo(index * 25 - 2, 194);
-      context.lineTo(index * 25 - 14, 194);
+      context.moveTo(index * step, skirt);
+      context.lineTo(index * step + step * 0.48, skirt);
+      context.lineTo(index * step - step * 0.08, skirt + 28);
+      context.lineTo(index * step - step * 0.56, skirt + 28);
       context.fill();
     }
     context.strokeStyle = '#202c32';
-    context.lineWidth = 3;
-    context.strokeRect(2, 2, 252, 252);
-    return this.finish(canvas);
-  }
-
-  private makeGlow(): CanvasTexture {
-    const { canvas, context } = this.canvas();
-    const center = TEXTURE_SIZE / 2;
-    const gradient = context.createRadialGradient(center, center, 0, center, center, center);
-    gradient.addColorStop(0, 'rgba(255,255,255,.7)');
-    gradient.addColorStop(0.25, 'rgba(255,255,255,.38)');
-    gradient.addColorStop(0.65, 'rgba(255,255,255,.09)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-    return this.finish(canvas);
+    context.lineWidth = 6;
+    context.strokeRect(4, 4, TEXTURE_SIZE - 8, TEXTURE_SIZE - 8);
+    return canvas;
   }
 
   private makeBlood(): CanvasTexture {
     const { canvas, context } = this.canvas();
     for (const index of Array.from({ length: 85 }, (_, value) => value)) {
       const angle = this.random() * Math.PI * 2;
-      const distance = Math.pow(this.random(), 1.5) * 105;
-      const radius = index < 12 ? 24 : 2 + this.random() * 13;
+      const distance = Math.pow(this.random(), 1.5) * (TEXTURE_SIZE * 0.41);
+      const radius = index < 12 ? TEXTURE_SIZE * 0.094 : 2 + this.random() * (TEXTURE_SIZE * 0.05);
       context.fillStyle = `rgba(255,255,255,${0.35 + this.random() * 0.6})`;
       context.beginPath();
-      context.ellipse(128 + Math.cos(angle) * distance, 128 + Math.sin(angle) * distance,
+      context.ellipse(TEXTURE_SIZE / 2 + Math.cos(angle) * distance, TEXTURE_SIZE / 2 + Math.sin(angle) * distance,
         radius, radius * 0.6, angle, 0, Math.PI * 2);
       context.fill();
     }
-    return this.finish(canvas);
+    return this.colorTexture(canvas, 'clamp');
   }
 
-  dispose(): void { this.textures.forEach((texture) => texture.dispose()); }
+  private makeParticle(): CanvasTexture {
+    const { canvas, context } = this.canvas(PARTICLE_SIZE, PARTICLE_SIZE);
+    const center = PARTICLE_SIZE / 2;
+    const gradient = context.createRadialGradient(center, center, 0, center, center, center);
+    gradient.addColorStop(0, 'rgba(255,255,255,1)');
+    gradient.addColorStop(0.45, 'rgba(255,255,255,.85)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, PARTICLE_SIZE, PARTICLE_SIZE);
+    return this.colorTexture(canvas, 'clamp');
+  }
+
+  /** Soft-edged beam with a slightly off-centre hotspot. No stamped blotches: dark discs project as obvious circles on the floor. */
+  private makeFlashlightCookie(): CanvasTexture {
+    const { canvas, context } = this.canvas(COOKIE_SIZE, COOKIE_SIZE);
+    const center = COOKIE_SIZE / 2;
+    const gradient = context.createRadialGradient(center * 0.97, center * 0.95, 0, center, center, center);
+    gradient.addColorStop(0, 'rgba(255,252,240,1)');
+    gradient.addColorStop(0.34, 'rgba(255,250,232,.92)');
+    gradient.addColorStop(0.62, 'rgba(245,238,220,.55)');
+    gradient.addColorStop(0.84, 'rgba(220,214,198,.16)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, COOKIE_SIZE, COOKIE_SIZE);
+    return this.colorTexture(canvas, 'clamp');
+  }
+
+  private makeEnvironment(): CanvasTexture {
+    const { canvas, context } = this.canvas(ENVIRONMENT_SIZE.width, ENVIRONMENT_SIZE.height);
+    const sky = context.createLinearGradient(0, 0, 0, ENVIRONMENT_SIZE.height);
+    sky.addColorStop(0, '#22333c');
+    sky.addColorStop(0.46, '#33404a');
+    sky.addColorStop(0.62, '#3a2f26');
+    sky.addColorStop(1, '#050708');
+    context.fillStyle = sky;
+    context.fillRect(0, 0, ENVIRONMENT_SIZE.width, ENVIRONMENT_SIZE.height);
+    for (const [x, y, radius, color] of [[0.24, 0.55, 0.16, 'rgba(255,214,160,.5)'], [0.71, 0.5, 0.11, 'rgba(150,220,225,.35)']] as const) {
+      const glow = context.createRadialGradient(x * ENVIRONMENT_SIZE.width, y * ENVIRONMENT_SIZE.height, 0, x * ENVIRONMENT_SIZE.width, y * ENVIRONMENT_SIZE.height, radius * ENVIRONMENT_SIZE.width);
+      glow.addColorStop(0, color);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      context.fillStyle = glow;
+      context.fillRect(0, 0, ENVIRONMENT_SIZE.width, ENVIRONMENT_SIZE.height);
+    }
+    const texture = this.colorTexture(canvas, 'clamp');
+    texture.mapping = EquirectangularReflectionMapping;
+    return texture;
+  }
+
+  dispose(): void { for (const texture of this.textures) texture.dispose(); }
 }

@@ -1,9 +1,11 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Points, PointsMaterial, Quaternion, Scene, Vector3, BoxGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, type Material, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Points, PointsMaterial, Quaternion, Scene, Vector3, BoxGeometry } from 'three';
 import type { GameEvent, GameSnapshot } from '../contracts';
-import { BLOOD_GREEN } from './config';
+import { BLOOD_GREEN, RENDER } from './config';
 import type { ProceduralTextures } from './ProceduralTextures';
 
 const FX={particles:320,stains:800,shots:512,gravity:5,ground:0.045,particleLife:0.5} as const;
+const STAIN_ROUGHNESS=0.32;
+const TRACER_OVERDRIVE=2.2;
 interface Particle {life:number;vx:number;vy:number;vz:number}
 
 export class CombatEffects {
@@ -27,14 +29,17 @@ export class CombatEffects {
   constructor(scene:Scene,textures:ProceduralTextures) {
     this.geometry.setAttribute('position',new BufferAttribute(this.positions,3));
     this.geometry.setAttribute('color',new BufferAttribute(this.colors,3));
-    this.points=new Points(this.geometry,new PointsMaterial({size:0.09,vertexColors:true,transparent:true,opacity:0.9,depthWrite:false}));
+    this.points=new Points(this.geometry,new PointsMaterial({size:RENDER.particlePixels,map:textures.particle,vertexColors:true,transparent:true,opacity:0.95,depthWrite:false,alphaTest:0.02}));
     this.points.frustumCulled=false;
-    this.stains=new InstancedMesh(new PlaneGeometry(1,1),new MeshBasicMaterial({map:textures.blood,transparent:true,opacity:0.8,depthWrite:false,side:DoubleSide}),FX.stains);
+    this.stains=new InstancedMesh(new PlaneGeometry(1,1),new MeshStandardMaterial({map:textures.blood,transparent:true,opacity:0.85,depthWrite:false,roughness:STAIN_ROUGHNESS,metalness:0.05,side:DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),FX.stains);
     this.stains.count=0;this.stains.frustumCulled=false;
-    this.shots=new InstancedMesh(new BoxGeometry(0.045,0.045,1),new MeshBasicMaterial({color:0xffffff}),FX.shots);
+    this.shots=new InstancedMesh(new BoxGeometry(0.045,0.045,1),new MeshBasicMaterial({color:new Color(TRACER_OVERDRIVE,TRACER_OVERDRIVE,TRACER_OVERDRIVE)}),FX.shots);
     this.shots.count=0;this.shots.frustumCulled=false;
     scene.add(this.points,this.stains,this.shots);
   }
+
+  /** Point sprites are sized in drawing-buffer pixels, so keep them the same apparent size across pixel ratios. */
+  setPixelRatio(pixelRatio:number):void {(this.points.material as PointsMaterial).size=RENDER.particlePixels*pixelRatio;}
 
   seedScenery(snapshot:GameSnapshot):void {
     this.regions=snapshot.world.regions;
@@ -118,6 +123,6 @@ export class CombatEffects {
   reset():void {this.stains.count=0;this.stainCursor=0;this.particles.forEach(p=>p.life=0);this.paintScenery();}
   dispose():void {
     this.stains.dispose();this.shots.dispose();
-    for(const mesh of [this.stains,this.shots,this.points]) {mesh.removeFromParent();mesh.geometry.dispose();(mesh.material as MeshBasicMaterial|PointsMaterial).dispose();}
+    for(const mesh of [this.stains,this.shots,this.points]) {mesh.removeFromParent();mesh.geometry.dispose();(mesh.material as Material).dispose();}
   }
 }

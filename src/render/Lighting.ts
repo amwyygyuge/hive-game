@@ -27,6 +27,7 @@ export class Lighting {
     this.flashlight.map = options.flashlightCookie;
     this.flashlight.shadow.mapSize.set(RENDER.shadowSize, RENDER.shadowSize);
     this.flashlight.shadow.bias = -0.0015;
+    this.flashlight.shadow.radius = 3;
     this.flashlight.shadow.camera.near = FLASHLIGHT_SHADOW_NEAR;
     this.flashlight.shadow.camera.far = FLASHLIGHT_SHADOW_FAR;
     this.scene.add(this.hemisphere, this.flashlight, this.flashlight.target, this.muzzleLight, this.explosionLight);

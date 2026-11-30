@@ -24,6 +24,7 @@ export const RENDER = {
   cullDistance: 29, nightVisionRange: 8, shadowSize: 2048, flashlightHeight: 1.35,
   flashlightIntensity: 44, flashlightAngle: 0.5, flashlightDecay: 1.15, environmentIntensity: 0.32,
   bloom: { threshold: 1, strength: 0.35, radius: 0.45 }, particlePixels: 9,
+  volumetric: { scale: 0.5, strength: 0.1, density: 0.45, heightFalloff: 0.28, noiseScale: 0.06, maxDistance: 36, ambientStrength: 0.18, depthTolerance: 0.0015 },
   grade: { saturation: 1.12, vignette: 0.45, grain: 0.028, shadowTint: [0.004, 0.012, 0.026] },
   ambient: [0.62, 0.53, 0.44, 0.22, 0.16, 0.085, 0.065],
   fill: [1.0, 0.8, 0.65, 0.28, 0.2, 0.065, 0.055],

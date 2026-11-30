@@ -101,8 +101,17 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .weapon-hud strong { font: 46px monospace; font-weight: 700; }
 .weapon-hud div span { font: 18px monospace; color: #a5b5a8; margin-left: 8px; }
 .weapon-hud small { display: block; font-size: 9px; color: #9baa9e; }
+.weapon-hud.is-low-ammo strong { color: #e4c18b; }
+.weapon-hud.is-empty strong { color: #e05a4a; }
+.weapon-hud.is-reloading small { color: #e4c18b; }
+.reload-meter { height: 2px; margin-top: 8px; background: #93ae8a25; }
+.reload-meter i { display: block; height: 100%; background: #e4c18b; transition: width .08s linear; }
 .wallet { display: block; color: #ddcd9c; font: 16px monospace; margin-top: 14px; }
-.combo-hud { position: absolute; left: 50%; bottom: 145px; transform: translateX(-50%); color: var(--green); font-size: 20px; letter-spacing: .08em; }
+.combo-hud { position: absolute; left: 50%; bottom: 145px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--green); font-size: 20px; letter-spacing: .08em; }
+.combo-hud.is-tier { color: #e4c18b; }
+.combo-hud.is-expiring { color: #e05a4a; }
+.combo-meter { width: 140px; height: 2px; }
+.combo-hud.is-expiring .combo-meter i { background: #e05a4a; }
 .interaction-hint { position: absolute; bottom: 101px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #d9e9c9; text-align: center; white-space: nowrap; background: #071015b0; padding: 10px 16px; border: 1px solid var(--line); }
 .interaction-hint:empty { display: none; }
 .game-message { position: absolute; left: 50%; top: 102px; transform: translateX(-50%); text-align: center; max-width: 400px; color: #deebcb; font-size: 12px; line-height: 1.7; }

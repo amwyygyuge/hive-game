@@ -3,7 +3,7 @@ import { ENEMY_SPECS, RULES, UPGRADES, WEAPONS } from './config';
 export class Player implements PlayerView {
   x=0; z=28; angle=Math.PI; hp=100; maxHp=100; level=1; xp=0; nextXp=10;
   readonly previous={x:0,z:28,angle:Math.PI};
-  coins=0; kills=0; weapon:WeaponId='pistol'; reloadRemaining=0; dashRemaining=0; invulnerable=0;
+  coins=0; kills=0; weapon:WeaponId='pistol'; reloadRemaining=0; reloadTotal=0; dashRemaining=0; invulnerable=0;
   combo=0; multiplier=1; adrenaline=0; slowRemaining=0; flashlightRange=12;
   nightVision=false; heartbeat=false; silenced=false; isMoving=false; isParasitized=false;
   ownedWeapons:WeaponId[]=['pistol']; fireCooldown=0; comboRemaining=0; dashTime=0;

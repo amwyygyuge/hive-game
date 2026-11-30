@@ -40,6 +40,23 @@ test('pistol consumes magazine and refills without exhausting infinite reserve',
   assert.equal(run.player.ammo,12);assert.equal(run.player.reserve,Infinity);
 });
 
+test('reload progress exposes total duration and clears on completion',()=>{
+  const run=createRun();isolate(run);run.player.ammo=1;
+  run.controller.step(STEP,{...INPUT,reload:true});
+  assert.ok(run.player.reloadTotal>0);assert.equal(run.player.reloadRemaining,run.player.reloadTotal);
+  advance(run,{seconds:run.player.reloadTotal+0.1});
+  assert.equal(run.player.ammo,12);assert.equal(run.player.reloadRemaining,0);assert.equal(run.player.reloadTotal,0);
+});
+
+test('combo timer is exposed and resets after its window',()=>{
+  const run=createRun();isolate(run);
+  const bug=run.creatures.spawn({kind:'bug',x:3,z:6})!;
+  run.combat.damage.kill(bug);
+  assert.equal(run.player.combo,1);assert.equal(run.player.comboRemaining,RULES.comboWindow);
+  advance(run,{seconds:RULES.comboWindow+0.1});
+  assert.equal(run.player.combo,0);assert.equal(run.player.comboRemaining,0);
+});
+
 test('shop requires proximity, cannot overspend, owns and equips purchased weapons',()=>{
   const run=createRun();run.player.coins=300;run.controller.buy('smg');assert.equal(run.player.coins,300);
   Object.assign(run.player,run.world.layout.shop);run.controller.buy('smg');

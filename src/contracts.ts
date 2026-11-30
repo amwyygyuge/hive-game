@@ -17,8 +17,8 @@ export interface WeaponSpec { id: WeaponId; name: string; price: number; damage:
 export interface PlayerView extends Vec2 {
   angle: number; hp: number; maxHp: number; level: number; xp: number; nextXp: number;
   coins: number; kills: number; weapon: WeaponId; ammo: number; reserve: number;
-  reloadRemaining: number; dashRemaining: number; invulnerable: number;
-  combo: number; multiplier: number; adrenaline: number; slowRemaining: number;
+  reloadRemaining: number; reloadTotal: number; dashRemaining: number; invulnerable: number;
+  combo: number; comboRemaining: number; multiplier: number; adrenaline: number; slowRemaining: number;
   flashlightRange: number; nightVision: boolean; heartbeat: boolean; silenced: boolean;
   isMoving: boolean; isParasitized: boolean; ownedWeapons: readonly WeaponId[]; previous:Pose;
 }

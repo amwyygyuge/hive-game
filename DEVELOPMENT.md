@@ -237,10 +237,11 @@ stateDiagram-v2
 - 当前肢解采用骨骼缩放与粒子表现，不是运行时网格布尔切割；所有对应骨骼名已从本地 GLB 元数据检查。
 - `WeaponFeedback` 的击杀 / 处决停顿为 35 / 65 ms，随后至少 120 ms 冷却，同一帧和连续击杀不得延长当前停顿。只暂停提交画面，不暂停领域模拟和计时。震动按距离衰减并限制最大幅度；关闭震动或系统 reduced motion 时关闭镜头震动与停顿。
 - `EventBatch` 按 `shotId + targetId` 合并同帧弹丸命中；浮字继续合并短时间跨帧的同组命中。不同目标绝不合并。标记明确区分普通、护甲、暴击、击杀。
-- `enemyWarning` 描述攻击前预警；`enemyAttack` 描述攻击发生；`enemyCue` 保留一般身体提示。沙虫出土使用独立攻击事件，不再重复播放两秒预警。
+- `enemyWarning` 描述攻击前预警；`enemyAttack` 描述攻击发生；`enemyCue` 保留一般身体提示。普通仇恨提示使用 `cue.*`，攻击预警使用 `alert.*` 并叠加独立 `warning` 高频 tick、整体升调；两者不得共用同一听感。沙虫出土使用独立攻击事件，不再重复播放两秒预警。
 - `hurt` 事件携带来源坐标与 `damageType`（contact / projectile / acid / fire / explosion）。HUD 按来源方向绘制屏幕边缘伤害弧，并叠加一次全屏红色边缘闪；酸 / 火持续伤害只刷新一条低透明度弧，不触发耳鸣与墙体闷音，避免站在酸池里永久遮蔽敌人预警。
 - 交互提示由 `Run` 每帧写入 `snapshot.interaction`：电池、商店、大门与防火门的距离统一由 `Objectives.queryInteraction()` 判定，处决目标由 `Combat.executableTarget()` 同时供提示与执行使用。HUD 不得自行估算范围，否则会出现“提示已出现但按 E 无反应”。
 - 每帧 `GameEvent` 批次在送入渲染与音频后也送入 HUD；HUD 只消费事件做表现，不回写领域状态。
+- `PlayerView` 暴露 `reloadTotal` 与 `comboRemaining`；HUD 用它们画换弹进度条与连杀窗口倒计时，低弹药阈值为弹匣 25%。UI 不得按武器配置猜换弹总时长，否则换弹强化后会显示错误的进度。
 
 ## 10. 正式音频替换示例
 

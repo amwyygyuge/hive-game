@@ -20,6 +20,11 @@ import { GlobalEffects } from '../src/audio/AudioGraph';
 
 const INPUT:InputFrame={moveX:0,moveZ:0,aim:{x:0,z:-10},isFiring:false,dash:false,reload:false,interact:false,execute:false,adrenaline:false};
 function runFixture():Run {const run=new Run(123,{id:0,events:[]});run.snapshot.phase='playing';return run;}
+function soundSpy():{played:string[];sounds:EventSounds} {
+  const played:string[]=[];
+  const sounds=new EventSounds({player:{play:options=>{played.push(options.id);},stopAll:()=>{}},effects:new GlobalEffects(),now:()=>0});
+  return {played,sounds};
+}
 
 test('spatial queries deduplicate large bodies, follow moves, and remove dead entries',()=>{
   const index=new SpatialIndex<{id:number;name:string}>(),output:{id:number;name:string}[]=[];
@@ -108,11 +113,7 @@ test('worm warning and emergence are different events; warning is not replayed o
 });
 
 test('worm contact attacks do not replay the emergence explosion or underground warning',()=>{
-  const played:string[]=[];
-  const sounds=new EventSounds({
-    player:{play:options=>{played.push(options.id);},stopAll:()=>{}},
-    effects:new GlobalEffects(),now:()=>0,
-  });
+  const {played,sounds}=soundSpy();
   const snapshot=new GameSession().getSnapshot();
   sounds.consume(snapshot,[
     {type:'enemyWarning',kind:'worm',state:'warning',x:0,z:0},
@@ -120,7 +121,17 @@ test('worm contact attacks do not replay the emergence explosion or underground 
     {type:'enemyAttack',kind:'worm',state:'exposed',targetId:0,x:0,z:0},
   ]);
   sounds.consume(snapshot,[{type:'enemyAttack',kind:'worm',state:'exposed',targetId:0,x:0,z:0}]);
-  assert.deepEqual(played,['alert.worm','explosion']);
+  assert.deepEqual(played,['alert.worm','warning','explosion']);
+});
+
+test('ordinary aggro cues and attack warnings use distinct sounds',()=>{
+  const {played,sounds}=soundSpy();
+  const snapshot=new GameSession().getSnapshot();
+  sounds.consume(snapshot,[
+    {type:'enemyCue',kind:'bug',x:0,z:0},
+    {type:'enemyWarning',kind:'bug',state:'leapWarning',x:0,z:0},
+  ]);
+  assert.deepEqual(played,['cue.bug','alert.bug','warning']);
 });
 
 test('frame clock freezes paused time and does not catch up background duration',()=>{

@@ -1,4 +1,4 @@
-import type { AudioLevels, GameAction, GameEvent, GameSnapshot, InteractionKind, UpgradeId, WeaponId } from '../contracts';
+import type { AudioLevels, GameAction, GameEvent, GameSnapshot, InteractionKind, PlayerView, UpgradeId, WeaponId } from '../contracts';
 import { RULES, SHOP_ITEMS, UPGRADES, WEAPONS } from '../domain/config';
 import { TacticalMap } from './TacticalMap';
 import { DamageIndicator } from './DamageIndicator';
@@ -19,6 +19,8 @@ const INTERACTION_HINTS: Record<InteractionKind, HintResolver> = {
   door: (snapshot) => snapshot.props.find((prop) => prop.id === snapshot.interaction?.id)?.isActive ? '[E] 打开防火门' : '[E] 关闭防火门',
 };
 const HEALTH_WARNING = 0.3;
+const LOW_AMMO_RATIO = 0.25;
+const COMBO_WARNING = 0.75;
 const DEFAULT_LEVELS: AudioLevels = { music: 0.5, effects: 0.7, ambience: 0.45, isMuted: false };
 const WEAPON_IDS: Readonly<Record<string, boolean>> = Object.fromEntries(Object.keys(WEAPONS).map(id => [id, true]));
 const UPGRADE_IDS: Readonly<Record<string, boolean>> = Object.fromEntries(Object.keys(UPGRADES).map(id => [id, true]));
@@ -118,8 +120,8 @@ export class GameHud {
         <section class="run-info"><span data-hud="region"></span><b data-hud="time">00:00</b><span data-hud="kills">0 击杀</span></section>
         <section class="map-panel"><div class="map-heading"><span>设施平面图</span><button data-ui="map" aria-label="展开战术地图">TAB ↗</button></div><canvas id="tactical-map" aria-label="设施地图：绿色电池，金色补给，白色玩家"></canvas><div class="map-legend"><span>● 电池</span><span>● 补给</span><span>▲ 你</span></div></section>
         <section class="vitals"><div class="health-line"><span>生命体征</span><strong data-hud="health"></strong></div><div class="meter health-meter"><i data-hud="health-bar"></i></div><div class="xp-line"><span data-hud="level"></span><div class="meter xp-meter"><i data-hud="xp-bar"></i></div><span data-hud="xp"></span></div><div class="ability-line"><span data-hud="dash"></span><span data-hud="adrenaline"></span></div></section>
-        <section class="weapon-hud"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><small data-hud="reload"></small><span class="wallet" data-hud="coins"></span></section>
-        <section class="combo-hud" data-hud="combo"></section>
+        <section class="weapon-hud" data-hud="weapon-panel"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><div class="reload-meter" data-hud="reload-meter" hidden><i data-hud="reload-bar"></i></div><small data-hud="reload"></small><span class="wallet" data-hud="coins"></span></section>
+        <section class="combo-hud" data-hud="combo" hidden><span data-hud="combo-text"></span><div class="meter combo-meter"><i data-hud="combo-bar"></i></div></section>
         <section class="boss-hud" data-hud="boss" hidden><strong data-hud="boss-name"></strong><span data-hud="boss-state"></span><div class="meter"><i data-hud="boss-bar"></i></div></section>
         <p class="interaction-hint" data-hud="hint"></p><p class="game-message" data-hud="message" role="status"></p>
         <footer class="key-strip"><span><kbd>WASD</kbd> 移动</span><span><kbd>R</kbd> 换弹</span><span><kbd>空格</kbd> 冲刺</span><span><kbd>E</kbd> 交互</span><span><kbd>F</kbd> 处决</span><span><kbd>Q</kbd> 慢动作</span><span><kbd>Esc</kbd> 暂停</span></footer>
@@ -191,11 +193,11 @@ export class GameHud {
       health: `${Math.ceil(player.hp)} / ${player.maxHp}`, level: `LV ${player.level.toString().padStart(2, '0')}`,
       xp: `${Math.floor(player.xp)} / ${player.nextXp}`, weapon: WEAPONS[player.weapon].name,
       ammo: player.ammo.toString().padStart(2, '0'), reserve: `/ ${Number.isFinite(player.reserve) ? player.reserve : '∞'}`,
-      reload: player.reloadRemaining > 0 ? `换弹中 ${player.reloadRemaining.toFixed(1)}s` : 'R 换弹 / 1–5 切换',
+      reload: this.getReloadText(player),
       coins: `${player.coins} G`, dash: player.dashRemaining > 0 ? `冲刺 ${player.dashRemaining.toFixed(1)}s` : '空格 · 冲刺就绪',
       adrenaline: player.adrenaline >= 1 ? 'Q · 肾上腺素就绪' : `肾上腺素 ${Math.floor(player.adrenaline * ADRENALINE_MAX)} / ${ADRENALINE_MAX}`,
       time: formatTime(snapshot.elapsed), kills: `${player.kills} 击杀`, region: snapshot.regionName,
-      combo: player.combo > 1 ? `${player.combo} 连杀 / ×${player.multiplier}` : '', message: snapshot.message,
+      message: snapshot.message,
     };
     for (const [key, value] of Object.entries(values)) {
       const formatted=this.formatHint(value);
@@ -203,9 +205,31 @@ export class GameHud {
     }
     this.elements['health-bar'].style.width = percent(player.hp, player.maxHp);
     this.elements['xp-bar'].style.width = percent(player.xp, player.nextXp);
+    const magazine = WEAPONS[player.weapon].magazine;
+    const isEmpty = player.ammo === 0;
+    const weaponPanel = this.elements['weapon-panel'];
+    weaponPanel.classList.toggle('is-empty', isEmpty);
+    weaponPanel.classList.toggle('is-low-ammo', !isEmpty && player.ammo <= Math.max(1, Math.ceil(magazine * LOW_AMMO_RATIO)));
+    weaponPanel.classList.toggle('is-reloading', player.reloadRemaining > 0);
+    this.elements['reload-meter'].hidden = player.reloadRemaining <= 0;
+    this.elements['reload-bar'].style.width = player.reloadTotal > 0 ? percent(player.reloadTotal - player.reloadRemaining, player.reloadTotal) : '0%';
+    const hasCombo = player.combo > 1;
+    this.elements.combo.hidden = !hasCombo;
+    if (hasCombo) {
+      this.elements['combo-text'].textContent = `${player.combo} 连杀 / ×${player.multiplier}`;
+      this.elements['combo-bar'].style.width = percent(player.comboRemaining, RULES.comboWindow);
+      this.elements.combo.classList.toggle('is-tier', player.multiplier > 1);
+      this.elements.combo.classList.toggle('is-expiring', player.comboRemaining <= COMBO_WARNING);
+    }
     this.root.classList.toggle('low-health', player.hp / player.maxHp <= HEALTH_WARNING);
     this.root.classList.toggle('parasitized', player.isParasitized);
     this.root.classList.toggle('slow-motion', player.slowRemaining > 0);
+  }
+
+  private getReloadText(player: PlayerView): string {
+    if (player.reloadRemaining > 0) return `${player.ammo === 0 ? '空仓 · ' : ''}换弹中 ${player.reloadRemaining.toFixed(1)}s`;
+    if (player.ammo > 0) return 'R 换弹 / 1–5 切换';
+    return player.reserve === 0 ? '备弹耗尽' : '弹匣已空';
   }
 
   private updateObjective(snapshot: GameSnapshot): void {

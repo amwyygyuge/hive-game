@@ -47,14 +47,15 @@ export class PlayerController {
     p.reloadRemaining=Math.max(0,p.reloadRemaining-dt);
     if(p.reloadRemaining===0) {
       const amount=Math.min(WEAPONS[p.weapon].magazine-p.ammo,p.reserve);
-      p.ammo+=amount;p.reserve-=amount;
+      p.ammo+=amount;p.reserve-=amount;p.reloadTotal=0;
     }
   }
   private reload():void {
     const p=this.run.player,w=WEAPONS[p.weapon];
     if(p.reloadRemaining>0||p.ammo>=w.magazine||p.reserve<=0) return;
-    p.reloadRemaining=w.reload/(1+0.15*p.stacks.reload);
-    this.run.emit({type:'reload',x:p.x,z:p.z,weapon:p.weapon,value:p.reloadRemaining});
+    const duration=w.reload/(1+0.15*p.stacks.reload);
+    p.reloadRemaining=duration;p.reloadTotal=duration;
+    this.run.emit({type:'reload',x:p.x,z:p.z,weapon:p.weapon,value:duration});
   }
   private fire():void {
     const p=this.run.player,w=WEAPONS[p.weapon];
@@ -71,7 +72,7 @@ export class PlayerController {
   equip(id:WeaponId):void {
     const p=this.run.player;
     if(this.run.snapshot.phase!=='playing'||!p.ownedWeapons.includes(id)) return;
-    p.weapon=id;p.reloadRemaining=0;
+    p.weapon=id;p.reloadRemaining=0;p.reloadTotal=0;
   }
   buy(id:WeaponId|'silencer'|'ammo'|'health'):void {
     const p=this.run.player;

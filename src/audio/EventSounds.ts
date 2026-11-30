@@ -14,6 +14,9 @@ const ENEMY_RANGE: Partial<Record<EnemyKind, number>> = { moth: 2, spider: 5, ma
 const HURT_RANGE = 18;
 const DOT_HURT_RANGE = 10;
 const DOT_HURT_GAIN = 0.22;
+const WARNING_RANGE = 14;
+const WARNING_GAIN = 0.55;
+const WARNING_RATE = semitones(2);
 
 export class EventSounds {
   private previousPickups: readonly PickupView[] = [];
@@ -50,7 +53,8 @@ export class EventSounds {
       case 'shot': this.shot(event, snapshot); break;
       case 'hit': this.hit(event); break;
       case 'kill': this.kill(event); break;
-      case 'enemyCue':case 'enemyWarning': this.enemyCue(event); break;
+      case 'enemyCue': this.enemyCue(event); break;
+      case 'enemyWarning': this.enemyWarning(event); break;
       case 'enemyAttack': this.enemyAttack(event); break;
       case 'step': this.step(event, snapshot); break;
       case 'reload': this.reload(event, snapshot); break;
@@ -101,8 +105,14 @@ export class EventSounds {
   private enemyCue(event: GameEvent): void {
     if (!event.kind) return;
     const range = ENEMY_RANGE[event.kind] ?? 22;
-    const id: SoundId = `${(event.value ?? 1) >= 1 ? 'alert' : 'cue'}.${event.kind}`;
+    const id: SoundId = `${(event.value ?? 0) >= 1 ? 'alert' : 'cue'}.${event.kind}`;
     this.options.player.play({ id, position: event, range, gain: event.kind === 'moth' ? 0.3 : 0.9, priority: 5 });
+  }
+  private enemyWarning(event: GameEvent): void {
+    if (!event.kind) return;
+    const range = ENEMY_RANGE[event.kind] ?? 22;
+    this.options.player.play({ id: `alert.${event.kind}`, position: event, range, gain: event.kind === 'moth' ? 0.35 : 0.95, rate: WARNING_RATE, priority: 5 });
+    this.options.player.play({ id: 'warning', position: event, range: WARNING_RANGE, gain: WARNING_GAIN, priority: 5 });
   }
   private step(event: GameEvent, snapshot: GameSnapshot): void {
     if (event.kind) { this.enemyCue({ ...event, value: 0 }); return; }

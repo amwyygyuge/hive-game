@@ -77,10 +77,11 @@ uniform vec3 wallPlayer;
 uniform vec3 wallCamera;
 uniform float wallCutHeight;
 uniform float wallTextureScale;
+uniform sampler2D macroMap;
 ${LAMP_GLSL_COMMON}
 ${VISIBILITY_GLSL}`;
 // Per-wall scale stretches BoxGeometry UVs; project by world position instead and blend the three axes.
-// Upward faces are the tops of solid rock: flatten them to near-black so they never read as walkable tiled floor.
+// The map-wide macro breaks the 4 m tile repeat on both wall faces and rock tops.
 const WALL_MAP_INJECT = `#ifdef USE_MAP
 
 vec3 wallWeights = pow(abs(normalize(vWallNormal)), vec3(4.0));
@@ -88,13 +89,17 @@ wallWeights /= max(dot(wallWeights, vec3(1.0)), 0.0001);
 vec3 wallColor = texture2D(map, vWallWorld.zy * wallTextureScale).rgb * wallWeights.x
   + texture2D(map, vWallWorld.xz * wallTextureScale).rgb * wallWeights.y
   + texture2D(map, vWallWorld.xy * wallTextureScale).rgb * wallWeights.z;
+vec2 wallMacroUv = clamp((vWallWorld.xz - lampMapMin) / lampMapSize, 0.0, 1.0);
+float wallMacro = texture2D(macroMap, wallMacroUv).r;
 float wallRockTop = smoothstep(0.6, 0.95, normalize(vWallNormal).y);
-diffuseColor.rgb *= wallColor * mix(1.0, WALL_ROCK_TOP_DARKEN, wallRockTop);
+diffuseColor.rgb *= wallColor * mix(WALL_MACRO_MIN, WALL_MACRO_MAX, wallMacro) * mix(1.0, WALL_ROCK_TOP_DARKEN, wallRockTop);
 #endif`;
 // Rock tops must never out-read the tiled floor (they are solid, unwalkable), but a pure black top next to a
 // lamp-lit floor reads as a hole between two black bars. Keep the rock albedo at a dim fraction and drop the
 // lamp pool there instead; the hemisphere light still gives the slab a visible stone face.
-const WALL_ROCK_TOP_DARKEN = '0.7';
+const WALL_ROCK_TOP_DARKEN = '0.42';
+const WALL_MACRO_MIN = '0.76';
+const WALL_MACRO_MAX = '1.04';
 const WALL_CUTAWAY_INJECT = `#include <dithering_fragment>
 vec2 toPlayer = wallPlayer.xz - wallCamera.xz;
 float along = dot(vWallWorld.xz - wallCamera.xz, normalize(toPlayer));
@@ -119,8 +124,20 @@ uniform vec2 lampMapMin;
 uniform vec2 lampMapSize;`;
 const LAMP_FRAGMENT_INJECT = `#include <common>
 varying vec2 vLampUv;
+uniform sampler2D macroMap;
 ${LAMP_GLSL_COMMON}
 ${VISIBILITY_GLSL}`;
+// Display-space albedo and roughness response to the map-wide grime/wetness channels. Wet patches catch the flashlight
+// specular; the macro UV spans the whole map, so it cannot repeat with the 4 m tile texture.
+const FLOOR_MACRO_ALBEDO_MIN = '0.66';
+const FLOOR_MACRO_ALBEDO_MAX = '1.06';
+const FLOOR_MACRO_WET_DARKEN = '0.78';
+const FLOOR_MACRO_WET_ROUGHNESS = '0.38';
+const FLOOR_MAP_INJECT = `#include <map_fragment>
+vec4 floorMacroSample = texture2D(macroMap, vLampUv);
+diffuseColor.rgb *= mix(${FLOOR_MACRO_ALBEDO_MIN}, ${FLOOR_MACRO_ALBEDO_MAX}, floorMacroSample.r) * mix(1.0, ${FLOOR_MACRO_WET_DARKEN}, floorMacroSample.g);`;
+const FLOOR_ROUGHNESS_INJECT = `#include <roughnessmap_fragment>
+roughnessFactor *= mix(1.0, ${FLOOR_MACRO_WET_ROUGHNESS}, floorMacroSample.g);`;
 // Alpha is the walkable mask: the floor only exists inside rooms, so solid rock shows nothing through a cut wall.
 const LAMP_LIGHT_INJECT = `#include <lights_fragment_end>
 vec4 lampSample = texture2D(lampMap, vLampUv);
@@ -172,7 +189,7 @@ export interface WallFxUniforms {
 }
 
 /** Adds the baked lamp pools to the shared floor material, sampled by world XZ through the lightmap bounds. */
-export function applyFloorLampLightmap(material: MeshStandardMaterial, options: { lamp: LampLightmapUniforms; visibility: VisibilityUniforms }): void {
+export function applyFloorLampLightmap(material: MeshStandardMaterial, options: { lamp: LampLightmapUniforms; visibility: VisibilityUniforms; macro: Texture }): void {
   const { lamp, visibility } = options;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lampMap = lamp.map;
@@ -181,11 +198,14 @@ export function applyFloorLampLightmap(material: MeshStandardMaterial, options: 
     shader.uniforms.lampTime = lamp.time;
     shader.uniforms.lampFlickerStrength = lamp.flicker;
     shader.uniforms.visibilityMap = visibility.map;
+    shader.uniforms.macroMap = { value: options.macro };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', LAMP_VERTEX_INJECT)
       .replace('#include <begin_vertex>', FLOOR_VERTEX_MAIN_INJECT);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', LAMP_FRAGMENT_INJECT)
+      .replace('#include <map_fragment>', FLOOR_MAP_INJECT)
+      .replace('#include <roughnessmap_fragment>', FLOOR_ROUGHNESS_INJECT)
       .replace('#include <lights_fragment_end>', LAMP_LIGHT_INJECT)
       .replace('#include <fog_fragment>', fogVisibilityInject('playerVis'));
   };
@@ -197,7 +217,7 @@ export function applyFloorLampLightmap(material: MeshStandardMaterial, options: 
  * Shared wall material patch: world-space triplanar albedo (removes per-wall UV stretch) plus the camera-to-player
  * cutaway that keeps the player readable in the oblique view without hiding occluded enemies elsewhere.
  */
-export function applyWallMaterial(material: MeshStandardMaterial, options: { cutHeight: number; textureScale: number; lamp: LampLightmapUniforms; visibility: VisibilityUniforms }): WallFxUniforms {
+export function applyWallMaterial(material: MeshStandardMaterial, options: { cutHeight: number; textureScale: number; lamp: LampLightmapUniforms; visibility: VisibilityUniforms; macro: Texture }): WallFxUniforms {
   const { lamp, visibility } = options;
   const uniforms: WallFxUniforms = {
     player: { value: new Vector3() },
@@ -216,10 +236,11 @@ export function applyWallMaterial(material: MeshStandardMaterial, options: { cut
     shader.uniforms.lampTime = lamp.time;
     shader.uniforms.lampFlickerStrength = lamp.flicker;
     shader.uniforms.visibilityMap = visibility.map;
+    shader.uniforms.macroMap = { value: options.macro };
     shader.vertexShader = shader.vertexShader.replace('#include <common>', WALL_VERTEX_INJECT).replace('#include <worldpos_vertex>', WALL_VERTEX_MAIN_INJECT);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', WALL_FRAGMENT_INJECT)
-      .replace('#include <map_fragment>', WALL_MAP_INJECT.replace('WALL_ROCK_TOP_DARKEN', WALL_ROCK_TOP_DARKEN))
+      .replace('#include <map_fragment>', WALL_MAP_INJECT.replace('WALL_ROCK_TOP_DARKEN', WALL_ROCK_TOP_DARKEN).replace('WALL_MACRO_MIN', WALL_MACRO_MIN).replace('WALL_MACRO_MAX', WALL_MACRO_MAX))
       .replace('#include <lights_fragment_end>', WALL_LAMP_LIGHT_INJECT.replace('WALL_LAMP_HEIGHT', WALL_LAMP_HEIGHT).replace('WALL_LAMP_BASE_FADE', WALL_LAMP_BASE_FADE).replace('WALL_LAMP_OFFSET', WALL_LAMP_OFFSET).replace('WALL_CAMERA_SIDE_MARGIN', WALL_CAMERA_SIDE_MARGIN).replace('WALL_TOP_POOL_FRACTION', WALL_TOP_POOL_FRACTION))
       .replace('#include <fog_fragment>', fogVisibilityInject('wallLit'))
       .replace('#include <dithering_fragment>', WALL_CUTAWAY_INJECT);

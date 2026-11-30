@@ -13,7 +13,12 @@ const WALL_CUT_HEIGHT = 1.6;
 const FLOOR_TILE_METERS = 4;
 const WALL_TEXTURE_SCALE = 0.28;
 // HDR emissive above the bloom threshold (1.0) so signal lights glow instead of reading as flat paint.
-const SHOP_RING_INTENSITY = 1.6;
+// Kept close to the threshold: the first pass at 1.6 clipped the ring and the gate beacon to white.
+const SHOP_RING_INTENSITY = 0.95;
+const SHOP_RING_INNER = 1.5;
+const SHOP_RING_OUTER = 1.54;
+const GATE_BEACON_GLOW = 0.35;
+const GATE_BEACON_OFFSET = 2.4;
 const TIER_TINT = [0x6b7a80, 0x6d6a78, 0x7a6060];
 
 /** Builds the static industrial scenery: floor, cutaway walls, wall-mounted lamps, shop pad and gate frame. */
@@ -49,7 +54,7 @@ export class World {
       texture.needsUpdate = true;
     }
     const material = new MeshStandardMaterial({ map, normalMap, roughnessMap, normalScale: new Vector2(0.6, 0.6), roughness: 1, metalness: 0.08, color: 0x9aa3a6 });
-    applyFloorLampLightmap(material, { lamp: this.lampLightmap.uniforms, visibility: this.visibility });
+    applyFloorLampLightmap(material, { lamp: this.lampLightmap.uniforms, visibility: this.visibility, macro: textures.floorMacro });
     const floor = new Mesh(new PlaneGeometry(snapshot.world.width, snapshot.world.depth), material);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -67,7 +72,7 @@ export class World {
 
   private buildWalls(walls: readonly WallView[], textures: ProceduralTextures): WallFxUniforms {
     const material = new MeshStandardMaterial({ map: textures.wall.map, roughness: 0.72, metalness: 0.18, color: 0xaab0b2 });
-    const uniforms = applyWallMaterial(material, { cutHeight: WALL_CUT_HEIGHT, textureScale: WALL_TEXTURE_SCALE, lamp: this.lampLightmap.uniforms, visibility: this.visibility });
+    const uniforms = applyWallMaterial(material, { cutHeight: WALL_CUT_HEIGHT, textureScale: WALL_TEXTURE_SCALE, lamp: this.lampLightmap.uniforms, visibility: this.visibility, macro: textures.floorMacro });
     const instanced = new InstancedMesh(new BoxGeometry(1, 1, 1), material, walls.length);
     instanced.castShadow = true;
     instanced.receiveShadow = true;
@@ -91,7 +96,7 @@ export class World {
     console.root.position.set(snapshot.world.shop.x, 0, snapshot.world.shop.z);
     console.root.scale.setScalar(1.3);
     this.group.add(console.root);
-    const ring = new Mesh(new RingGeometry(1.5, 1.57, 40), new MeshStandardMaterial({ color: 0xb0a274, emissive: 0xb0a274, emissiveIntensity: SHOP_RING_INTENSITY, side: DoubleSide }));
+    const ring = new Mesh(new RingGeometry(SHOP_RING_INNER, SHOP_RING_OUTER, 40), new MeshStandardMaterial({ color: 0xb0a274, emissive: 0xb0a274, emissiveIntensity: SHOP_RING_INTENSITY, side: DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(snapshot.world.shop.x, 0.03, snapshot.world.shop.z);
     this.shopRing = ring;
@@ -111,7 +116,8 @@ export class World {
     const beacon = assets.create(MODEL.battery);
     this.models.push(beacon);
     beacon.root.scale.setScalar(0.55);
-    beacon.root.position.set(snapshot.world.gate.x, 0, snapshot.world.gate.z - 2.4);
+    beacon.root.position.set(snapshot.world.gate.x, 0, snapshot.world.gate.z - GATE_BEACON_OFFSET);
+    for (const material of beacon.materials) material.emissiveIntensity = GATE_BEACON_GLOW;
     this.group.add(beacon.root);
   }
 

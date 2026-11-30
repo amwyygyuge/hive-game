@@ -13,6 +13,7 @@ import { ImpactOverlay } from './ImpactOverlay';
 import { PostProcessingPipeline } from './PostProcessing';
 import { SceneEnvironment } from './SceneEnvironment';
 import { VisibilityMask } from './VisibilityMask';
+import { ContactShadows } from './ContactShadows';
 
 import { WeaponFeedback } from './WeaponFeedback';
 import { CorpseManager } from './CorpseManager';
@@ -47,6 +48,7 @@ export class GameRenderer {
   private objects:SceneObjects|null=null;
   private effects:CombatEffects|null=null;
   private visibility:VisibilityMask|null=null;
+  private contactShadows:ContactShadows|null=null;
   private debug:DebugLayer|null=null;
   private runId=-1;
   private elapsed=0;
@@ -59,7 +61,7 @@ export class GameRenderer {
     this.engine=new WebGLRenderer({antialias:true,powerPreference:'high-performance'});
     // getExtension may return null after context loss; retain the restoration capability beforehand.
     this.contextRecovery=this.engine.getContext().getExtension('WEBGL_lose_context');
-    this.engine.outputColorSpace=SRGBColorSpace;this.engine.toneMapping=ACESFilmicToneMapping;this.engine.toneMappingExposure=1.35;
+    this.engine.outputColorSpace=SRGBColorSpace;this.engine.toneMapping=ACESFilmicToneMapping;this.engine.toneMappingExposure=1.28;
     this.engine.shadowMap.type=PCFShadowMap;
     this.textures=new ProceduralTextures({anisotropy:Math.min(8,this.engine.capabilities.getMaxAnisotropy())});
     this.environment=new SceneEnvironment({renderer:this.engine,scene:this.scene,texture:this.textures.environment,intensity:RENDER.environmentIntensity});
@@ -83,6 +85,7 @@ export class GameRenderer {
     this.pipeline.attachVisibility(this.visibility.uniforms);
     this.objects=new SceneObjects(this.assets,snapshot);this.scene.add(this.objects.group);
     this.effects=new CombatEffects(this.scene,this.textures,{visibility:this.visibility.uniforms,mask:this.world.lampLightmap.uniforms});this.effects.seedScenery(snapshot);this.effects.setPixelRatio(this.pixelRatio);
+    this.contactShadows=new ContactShadows(this.scene,{texture:this.textures.contactShadow,visibility:this.visibility.uniforms,mask:this.world.lampLightmap.uniforms});
     this.player=new ActorView(this.assets,{});this.scene.add(this.player.group);
     this.camera.update({player:snapshot.player,aim:this.aim,dt:1});this.hasInitialized=true;this.assets.preload();
   }
@@ -101,6 +104,7 @@ export class GameRenderer {
     this.camera.update({player:this.playerPose,aim:this.aim,dt:timing.realDelta});
     this.visibility?.update({renderer:this.engine,player:this.playerPose,walls:snapshot.world.walls,blockers:snapshot.world.blockers});
     this.player.updatePlayer(snapshot.player,timing);this.updateActors(snapshot,timing);
+    this.contactShadows?.update({player:this.playerPose,snapshot,isVisible:this.isPointVisible});
     this.consumeEvents(events,snapshot);this.player.applyRecoil(this.feedback.recoil);this.animateCamera();
     this.world.updateVisibility(this.isPointVisible);
     this.objects.update(snapshot,this.isPointVisible);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});
@@ -166,7 +170,7 @@ export class GameRenderer {
     this.engine.setSize(width,height);
     this.pipeline.setSize({width,height,pixelRatio:this.pixelRatio});
   }
-  getDiagnostics():object {return {assets:this.assets.getDiagnostics(),actors:this.actors.size,corpses:this.corpses.getDiagnostics(),debris:this.debris.activeCount,contextLost:this.isLost,post:{bloom:this.pipeline.isBloomEnabled,volumetric:this.pipeline.isVolumetricEnabled,gpu:this.pipeline.gpuStats},calls:this.pipeline.sceneStats.calls,triangles:this.pipeline.sceneStats.triangles,geometries:this.engine.info.memory.geometries,textures:this.engine.info.memory.textures};}
+  getDiagnostics():object {return {assets:this.assets.getDiagnostics(),actors:this.actors.size,corpses:this.corpses.getDiagnostics(),debris:this.debris.activeCount,contact:this.contactShadows?.activeCount??0,contextLost:this.isLost,post:{bloom:this.pipeline.isBloomEnabled,volumetric:this.pipeline.isVolumetricEnabled,gpu:this.pipeline.gpuStats},calls:this.pipeline.sceneStats.calls,triangles:this.pipeline.sceneStats.triangles,geometries:this.engine.info.memory.geometries,textures:this.engine.info.memory.textures};}
   private readonly loseContext=(event:Event):void=>{event.preventDefault();this.isLost=true;this.hooks?.lost();};
   private readonly restoreContext=():void=>{
     void this.engine.compileAsync(this.scene,this.camera.camera).then(()=>{if(!this.isDisposed) {this.isLost=false;this.hooks?.restored();}}).catch(error=>this.hooks?.failed(error));
@@ -182,7 +186,7 @@ export class GameRenderer {
   dispose():void {
     if(this.isDisposed) return;
     this.isDisposed=true;this.lifecycle.abort();this.debug?.dispose();this.resetRun();
-    this.player?.dispose();this.objects?.dispose();this.world?.dispose();this.visibility?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();
+    this.player?.dispose();this.objects?.dispose();this.world?.dispose();this.visibility?.dispose();this.contactShadows?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();
     this.pipeline.dispose();this.environment.dispose();this.assets.dispose();this.textures.dispose();this.lighting.dispose();this.engine.dispose();this.engine.domElement.remove();
   }
 }

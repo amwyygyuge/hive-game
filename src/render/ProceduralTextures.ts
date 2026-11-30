@@ -1,4 +1,7 @@
-import { CanvasTexture, ClampToEdgeWrapping, EquirectangularReflectionMapping, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
+import {
+  CanvasTexture, ClampToEdgeWrapping, DataTexture, EquirectangularReflectionMapping, LinearFilter, RepeatWrapping, RGBAFormat,
+  SRGBColorSpace, UnsignedByteType, type Texture,
+} from 'three';
 
 const TEXTURE_SIZE = 512;
 const TILE_COUNT = 4;
@@ -13,6 +16,21 @@ const MIN_ROUGHNESS = 0.45;
 const PARTICLE_SIZE = 64;
 const COOKIE_SIZE = 512;
 const ENVIRONMENT_SIZE = { width: 256, height: 128 } as const;
+const MACRO_SIZE = 256;
+const MACRO_FREQUENCY = 3.4;
+const MACRO_OCTAVES = [1, 0.5, 0.25, 0.125] as const;
+const MACRO_OCTAVE_SCALE = 2;
+const MACRO_WEIGHT = MACRO_OCTAVES.reduce((sum, amplitude) => sum + amplitude, 0);
+const MACRO_GRIME_BASE = 0.42;
+const MACRO_GRIME_SPAN = 0.5;
+const MACRO_WET_LOW = 0.56;
+const MACRO_WET_HIGH = 0.72;
+const MACRO_WET_SCALE = 1.7;
+const MACRO_WET_OFFSET = 3.1;
+const CONTACT_SIZE = 128;
+const CONTACT_INNER_ALPHA = 0.95;
+const CONTACT_MID_ALPHA = 0.42;
+const CONTACT_MID_STOP = 0.52;
 
 export interface SurfaceMaps {
   readonly map: CanvasTexture;
@@ -22,7 +40,7 @@ export interface SurfaceMaps {
 
 type WrapMode = 'repeat' | 'clamp';
 
-/** All runtime-painted textures: tiled floor/wall PBR sets, decals, particle sprite, flashlight cookie and the reflection probe source. */
+/** All runtime-painted textures: tiled floor/wall PBR sets, map-wide grime/wetness, decals, particle sprite, flashlight cookie and the reflection probe source. */
 export class ProceduralTextures {
   private seed = 28741;
   readonly floor: SurfaceMaps;
@@ -31,6 +49,8 @@ export class ProceduralTextures {
   readonly particle: CanvasTexture;
   readonly flashlightCookie: CanvasTexture;
   readonly environment: CanvasTexture;
+  readonly floorMacro: DataTexture;
+  readonly contactShadow: CanvasTexture;
   private readonly textures: Texture[] = [];
 
   constructor(private readonly options: { anisotropy: number }) {
@@ -40,8 +60,10 @@ export class ProceduralTextures {
     this.particle = this.makeParticle();
     this.flashlightCookie = this.makeFlashlightCookie();
     this.environment = this.makeEnvironment();
+    this.floorMacro = this.makeFloorMacro();
+    this.contactShadow = this.makeContactShadow();
     for (const maps of [this.floor, this.wall]) this.textures.push(maps.map, maps.normalMap, maps.roughnessMap);
-    this.textures.push(this.blood, this.particle, this.flashlightCookie, this.environment);
+    this.textures.push(this.blood, this.particle, this.flashlightCookie, this.environment, this.floorMacro, this.contactShadow);
     for (const texture of this.textures) texture.anisotropy = this.options.anisotropy;
   }
 
@@ -289,6 +311,76 @@ export class ProceduralTextures {
     }
     const texture = this.colorTexture(canvas, 'clamp');
     texture.mapping = EquirectangularReflectionMapping;
+    return texture;
+  }
+
+  /** Map-wide grime (R) and wetness (G); sampled at the lamp UV so it never repeats with the 4 m floor pattern. */
+  private makeFloorMacro(): DataTexture {
+    const data = new Uint8Array(MACRO_SIZE * MACRO_SIZE * 4);
+    for (const y of Array.from({ length: MACRO_SIZE }, (_, value) => value)) {
+      for (const x of Array.from({ length: MACRO_SIZE }, (_, value) => value)) {
+        const u = (x + 0.5) / MACRO_SIZE;
+        const v = (y + 0.5) / MACRO_SIZE;
+        const grime = MACRO_GRIME_BASE + MACRO_GRIME_SPAN * this.macroField(u, v);
+        const wetField = this.macroField(u * MACRO_WET_SCALE + MACRO_WET_OFFSET, v * MACRO_WET_SCALE - MACRO_WET_OFFSET);
+        const wet = ProceduralTextures.smoothstep(MACRO_WET_LOW, MACRO_WET_HIGH, wetField);
+        const offset = (y * MACRO_SIZE + x) * 4;
+        data[offset] = Math.round(grime * 255);
+        data[offset + 1] = Math.round(wet * 255);
+        data[offset + 2] = 0;
+        data[offset + 3] = 255;
+      }
+    }
+    const texture = new DataTexture(data, MACRO_SIZE, MACRO_SIZE, RGBAFormat, UnsignedByteType);
+    texture.wrapS = ClampToEdgeWrapping;
+    texture.wrapT = ClampToEdgeWrapping;
+    texture.minFilter = LinearFilter;
+    texture.magFilter = LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  private macroField(u: number, v: number): number {
+    const total = MACRO_OCTAVES.reduce((sum, amplitude, index) => {
+      const frequency = MACRO_FREQUENCY * MACRO_OCTAVE_SCALE ** index;
+      return sum + this.macroNoise(u * frequency, v * frequency) * amplitude;
+    }, 0);
+    return total / MACRO_WEIGHT;
+  }
+
+  private macroNoise(u: number, v: number): number {
+    const x0 = Math.floor(u);
+    const y0 = Math.floor(v);
+    const fx = ProceduralTextures.smoothstep(0, 1, u - x0);
+    const fy = ProceduralTextures.smoothstep(0, 1, v - y0);
+    const top = this.lattice(x0, y0) + (this.lattice(x0 + 1, y0) - this.lattice(x0, y0)) * fx;
+    const bottom = this.lattice(x0, y0 + 1) + (this.lattice(x0 + 1, y0 + 1) - this.lattice(x0, y0 + 1)) * fx;
+    return top + (bottom - top) * fy;
+  }
+
+  private lattice(x: number, y: number): number {
+    const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return value - Math.floor(value);
+  }
+
+  private static smoothstep(low: number, high: number, value: number): number {
+    const t = Math.min(1, Math.max(0, (value - low) / (high - low)));
+    return t * t * (3 - 2 * t);
+  }
+
+  /** White radial alpha mask; the material tints it black and the instance scale gives the footprint. */
+  private makeContactShadow(): CanvasTexture {
+    const { canvas, context } = this.canvas(CONTACT_SIZE, CONTACT_SIZE);
+    const center = CONTACT_SIZE / 2;
+    const gradient = context.createRadialGradient(center, center, 0, center, center, center);
+    gradient.addColorStop(0, `rgba(255,255,255,${CONTACT_INNER_ALPHA})`);
+    gradient.addColorStop(CONTACT_MID_STOP, `rgba(255,255,255,${CONTACT_MID_ALPHA})`);
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, CONTACT_SIZE, CONTACT_SIZE);
+    const texture = new CanvasTexture(canvas);
+    texture.wrapS = ClampToEdgeWrapping;
+    texture.wrapT = ClampToEdgeWrapping;
     return texture;
   }
 

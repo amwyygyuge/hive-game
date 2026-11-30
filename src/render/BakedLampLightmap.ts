@@ -13,7 +13,9 @@ const LAMP_DECAY = 1.6;
 const LAMP_INTENSITY = 22;
 const COOL_COLOR = 0x9abcc1;
 const ALARM_COLOR = 0xd25349;
-const ALARM_REGION_MODULO = 3;
+// Red is a danger accent, not a room wash: only the hatchery, both queen chambers and the deep well stay red.
+const ALARM_REGION_IDS = new Set([9, 11, 13, 15]);
+const ALARM_GAIN = 0.45;
 const DARK_STAGE = 5;
 const DIMMED_STAGE = 3;
 const DIMMED_POWER = 0.15;
@@ -23,7 +25,7 @@ const BASE_POWER_STEP = 0.28;
 const STEADY_FLICKER = 0.06;
 const DIMMED_FLICKER = 0.7;
 
-interface GridLamp { x: number; z: number; region: number; color: Color }
+interface GridLamp { x: number; z: number; region: number; color: Color; gain: number }
 
 /**
  * Bakes the static lamp grid into one HDR lightmap per darkness stage (battery count), replacing ten pooled
@@ -77,8 +79,8 @@ export class BakedLampLightmap {
         const region = options.regions.findIndex((candidate) =>
           Math.abs(candidate.x - x) < candidate.width / 2 && Math.abs(candidate.z - z) < candidate.depth / 2);
         if (region < 0) continue;
-        const isAlarm = options.regions[region].id % ALARM_REGION_MODULO === 0;
-        lamps.push({ x, z, region, color: new Color(isAlarm ? ALARM_COLOR : COOL_COLOR) });
+        const isAlarm = ALARM_REGION_IDS.has(options.regions[region].id);
+        lamps.push({ x, z, region, color: new Color(isAlarm ? ALARM_COLOR : COOL_COLOR), gain: isAlarm ? ALARM_GAIN : 1 });
       }
     }
     return lamps;
@@ -109,7 +111,7 @@ export class BakedLampLightmap {
           if (!occluders.isClear({ fromX: lamp.x, fromZ: lamp.z, toX: worldX, toZ: worldZ })) continue;
           const window = Math.max(0, 1 - Math.pow(distance / LAMP_CUTOFF, 4));
           const attenuation = window * window / Math.max(Math.pow(distance, LAMP_DECAY), 0.01);
-          const weight = attenuation * (LAMP_HEIGHT / distance) * LAMP_INTENSITY;
+          const weight = attenuation * (LAMP_HEIGHT / distance) * LAMP_INTENSITY * lamp.gain;
           const base = (lamp.region * texels + z * RESOLUTION + x) * CHANNELS;
           field[base] += lamp.color.r * weight;
           field[base + 1] += lamp.color.g * weight;

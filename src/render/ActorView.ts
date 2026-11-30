@@ -8,7 +8,8 @@ import { interpolatePose } from './interpolation';
 import { WEAPON_LENGTH, WEAPON_MOUNT } from '../domain/WeaponGeometry';
 import { ArmAim } from './ArmAim';
 
-const ACTOR = { idle:'Idle', run:'Run', walk:'Walk', shadowRange:18, eliteScale:1.2, corpseTilt:1.35, floatingHeight:1.2, flashDecay:7 } as const;
+const ACTOR = { idle:'Idle', run:'Run', walk:'Walk', shadowRange:18, eliteScale:1.2, corpseTilt:1.35, floatingHeight:1.2, flashDecay:7, baseRim:0.08, nightVisionRim:0.75, executeRim:0.4, playerRim:0.14 } as const;
+const RIM_COLORS = { player:0xa9d8e8, enemy:0x8fb6c4, nightVision:0x3bf7c0, execute:0xffc871 } as const;
 
 export class ActorView {
   readonly group=new Group();
@@ -64,7 +65,7 @@ export class ActorView {
     this.playClip(player.isMoving?ACTOR.run:ACTOR.idle,timing.playerDelta);
     this.equipWeapon(player.weapon);
     this.weaponAnchor.rotation.x=player.reloadRemaining>0?-0.45:0;
-    this.fx.forEach(fx=>{fx.rimStrength.value=0.1;fx.flashStrength.value=player.invulnerable>0?0.1:0;});
+    this.fx.forEach(fx=>{fx.rimColor.value.set(RIM_COLORS.player);fx.rimStrength.value=ACTOR.playerRim;fx.flashStrength.value=player.invulnerable>0?0.1:0;});
   }
 
   applyRecoil(strength:number):void {
@@ -148,11 +149,13 @@ export class ActorView {
 
   private updateMaterials(enemy:EnemyView,options:{dt:number;range:number;nightVision:boolean}):void {
     this.flash=Math.max(0,this.flash-options.dt*ACTOR.flashDecay);
+    const isNightVision=options.nightVision&&options.range<RENDER.nightVisionRange;
     for(const fx of this.fx) {
       fx.flashStrength.value=this.flash;
-      fx.rimStrength.value=options.nightVision&&options.range<RENDER.nightVisionRange?0.75:0;
+      fx.rimStrength.value=isNightVision?ACTOR.nightVisionRim:ACTOR.baseRim;
+      fx.rimColor.value.set(isNightVision?RIM_COLORS.nightVision:RIM_COLORS.enemy);
       fx.tint.value.set(enemy.isDead?0x693c3b:0xffffff);
-      if(enemy.isExecutable&&!enemy.isDead) {fx.rimColor.value.set(0xffc871);fx.rimStrength.value=0.4+Math.sin(enemy.stateTime*12)*0.3;}
+      if(enemy.isExecutable&&!enemy.isDead) {fx.rimColor.value.set(RIM_COLORS.execute);fx.rimStrength.value=ACTOR.executeRim+Math.sin(enemy.stateTime*12)*0.3;}
     }
   }
 

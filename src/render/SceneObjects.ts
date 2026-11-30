@@ -6,7 +6,9 @@ import { MODEL } from './config';
 const DOOR_PROBE_DISTANCE=0.9;
 
 const SIGNAL={battery:0xa7ee70,shop:0xf1ce8b,alarm:0xe95e4f} as const;
-const BATTERY_GLOW={available:1.8,idle:0.06} as const;
+// HDR emissive near the bloom threshold: 1.8 pushed the battery core and gate beacon to clipped white.
+const BATTERY_GLOW={available:1.15,idle:0.04} as const;
+const SIGNAL_LIGHT={shopIntensity:16,gateIntensity:8,distance:9,angle:1.05,penumbra:0.55,decay:1.4,height:3.2} as const;
 const POOL_COLORS:Record<HazardView['kind'],number>={acid:0x8fc63b,fire:0xec6d29,slime:0x477564,water:0x3a6975,warning:0xed6744};
 interface Item {group:Group;model:ModelInstance|null}
 
@@ -22,9 +24,9 @@ export class SceneObjects {
 
   constructor(private readonly assets:AssetLibrary,snapshot:GameSnapshot) {
     // Downward spots: a point light here leaked onto wall tops and through partitions, reading as light inside solid rock.
-    for(const [point,color] of [[snapshot.world.shop,SIGNAL.shop],[snapshot.world.gate,SIGNAL.battery]] as const) {
-      const light=new SpotLight(color,26,9,1.05,0.55,1.4);
-      light.position.set(point.x,3.2,point.z);light.target.position.set(point.x,0,point.z);
+    for(const landmark of [{point:snapshot.world.shop,color:SIGNAL.shop,intensity:SIGNAL_LIGHT.shopIntensity},{point:snapshot.world.gate,color:SIGNAL.battery,intensity:SIGNAL_LIGHT.gateIntensity}] as const) {
+      const light=new SpotLight(landmark.color,landmark.intensity,SIGNAL_LIGHT.distance,SIGNAL_LIGHT.angle,SIGNAL_LIGHT.penumbra,SIGNAL_LIGHT.decay);
+      light.position.set(landmark.point.x,SIGNAL_LIGHT.height,landmark.point.z);light.target.position.set(landmark.point.x,0,landmark.point.z);
       this.group.add(light,light.target);
     }
     for(const decoration of snapshot.world.decorations) {

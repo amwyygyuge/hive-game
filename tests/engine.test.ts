@@ -15,6 +15,8 @@ import { getMuzzle } from '../src/domain/WeaponGeometry';
 import { configureBattle } from '../src/dev/BattleScenario';
 import type { GameEvent, HitResult, InputFrame } from '../src/contracts';
 import { boxHit } from '../src/domain/math';
+import { EventSounds } from '../src/audio/EventSounds';
+import { GlobalEffects } from '../src/audio/AudioGraph';
 
 const INPUT:InputFrame={moveX:0,moveZ:0,aim:{x:0,z:-10},isFiring:false,dash:false,reload:false,interact:false,execute:false,adrenaline:false};
 function runFixture():Run {const run=new Run(123,{id:0,events:[]});run.snapshot.phase='playing';return run;}
@@ -103,6 +105,22 @@ test('worm warning and emergence are different events; warning is not replayed o
   run.creatures.step(5.1);assert.equal(worm.state,'warning');assert.equal(source.events.filter(event=>event.type==='enemyWarning').length,1);
   source.events.length=0;run.creatures.step(2.1);
   assert.equal(source.events.filter(event=>event.type==='enemyWarning').length,0);assert.ok(source.events.some(event=>event.type==='enemyAttack'&&event.state==='exposed'));
+});
+
+test('worm contact attacks do not replay the emergence explosion or underground warning',()=>{
+  const played:string[]=[];
+  const sounds=new EventSounds({
+    player:{play:options=>{played.push(options.id);},stopAll:()=>{}},
+    effects:new GlobalEffects(),now:()=>0,
+  });
+  const snapshot=new GameSession().getSnapshot();
+  sounds.consume(snapshot,[
+    {type:'enemyWarning',kind:'worm',state:'warning',x:0,z:0},
+    {type:'enemyAttack',kind:'worm',state:'exposed',x:0,z:0},
+    {type:'enemyAttack',kind:'worm',state:'exposed',targetId:0,x:0,z:0},
+  ]);
+  sounds.consume(snapshot,[{type:'enemyAttack',kind:'worm',state:'exposed',targetId:0,x:0,z:0}]);
+  assert.deepEqual(played,['alert.worm','explosion']);
 });
 
 test('frame clock freezes paused time and does not catch up background duration',()=>{

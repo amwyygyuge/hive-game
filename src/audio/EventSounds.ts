@@ -20,7 +20,7 @@ export class EventSounds {
   private countdown = -1;
   private gateWasOpen = false;
 
-  constructor(private readonly options: { player: SpatialPlayer; effects: GlobalEffects; now: () => number }) {}
+  constructor(private readonly options: { player: Pick<SpatialPlayer, 'play' | 'stopAll'>; effects: GlobalEffects; now: () => number }) {}
 
   consume(snapshot: GameSnapshot, events: readonly GameEvent[]): void {
     events.forEach((event) => this.route(event, snapshot));
@@ -83,11 +83,17 @@ export class EventSounds {
     this.options.player.play({ id, position: event, range: 22, gain: 0.65, priority: 2 });
   }
   private enemyAttack(event:GameEvent):void {
-    if(event.kind==='worm'&&event.state==='exposed') {
-      this.options.player.play({id:'explosion',position:event,range:32,gain:0.5,priority:5});return;
+    switch(event.kind) {
+      case undefined: return;
+      case 'worm':
+        // Player hurt already covers contact; the underground cue must not replay above ground.
+        if(event.state==='exposed'&&event.targetId===undefined) {
+          this.options.player.play({id:'explosion',position:event,range:32,gain:0.5,priority:5});
+        }
+        return;
+      default:
+        this.options.player.play({id:`cue.${event.kind}`,position:event,range:12,gain:0.45,priority:4});
     }
-    if(!event.kind) return;
-    this.options.player.play({id:`cue.${event.kind}`,position:event,range:12,gain:0.45,priority:4});
   }
   private enemyCue(event: GameEvent): void {
     if (!event.kind) return;

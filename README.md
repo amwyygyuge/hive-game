@@ -40,6 +40,24 @@ pnpm bench   # 秒级空间查询与模拟微型基准
 
 开发模式按 **F2** 打开战斗调试工具：固定种子、选择敌人与武器、输入录制 / 回放、碰撞与路径可视化、资源基线及 WebGL 故障恢复测试。生产构建不包含这些开发工具。
 
+### 本地生成音频
+
+开发模式在首次解锁声音时读取 `audio-production/local-manifest.json`，只替换其中列出的音效与环境循环；音乐仍使用现有合成分轨。原始 MP3 保留在 `audio-production/sources/`，转换后的 OGG 位于 `audio-production/runtime/`，派生 WAV 位于 `audio-production/masters/`。这些 WAV 是有损源的编辑导出，不是原始无损母带；升采样不能恢复源文件缺失的频率信息。
+
+逐项实测、未接入原因与编辑步骤见 `audio-production/delivery.json`。本地候选仍需人工审听，`needs-review` 不代表正式验收；需要大幅时间压缩或事件重组选样的源文件不强行接入，继续使用原合成音。环境的精确帧数和边界处理也不等于听感验收。
+
+当前本地清单包含 28 条音效、8 条环境循环；其余 38 条音效、`flies` 环境循环和全部 10 条音乐保留原合成音。没有生成额外的枪声随机变体。
+
+重新整理需要 `ffmpeg`、`ffprobe`、`rubberband` CLI，以及 Python 的 `numpy scipy soundfile pyloudnorm pyrubberband`（libsndfile 须支持 Vorbis）：
+
+```sh
+python3 -m venv .venv-audio
+.venv-audio/bin/pip install numpy scipy soundfile pyloudnorm pyrubberband
+.venv-audio/bin/python scripts/prepare-local-audio.py --update-delivery
+```
+
+授权尚未确认：生成音频仅供本地评估，不放入 `public/`，生产构建不加载本地清单，也不打包这些 OGG。不要手动复制进公开目录或部署；确认许可并完成审听后再进行正式发布接入。
+
 ## 实现与扩展
 
 - TypeScript + Three.js；调参后的本地 GLB、骨骼动画和程序化攻击 / 死亡反馈。

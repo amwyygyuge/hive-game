@@ -6,3 +6,7 @@ artifacts/
 assets-src/
 # Licensed assets are local build inputs, not a redistributable asset pack.
 assets-tuned/*.glb
+# Generated local audio candidates stay outside public deployment and version control.
+audio-production/runtime/
+audio-production/masters/
+.venv-audio/

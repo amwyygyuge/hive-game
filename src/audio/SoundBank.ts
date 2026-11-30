@@ -79,14 +79,16 @@ export class SoundBank {
       const response = await fetch(url, { signal: this.requests.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const bytes = await response.arrayBuffer();
+      // decodeAudioData detaches bytes, so retain the encoded size across the await.
+      const encodedBytes = bytes.byteLength;
       const limit = entry.isLoop ? isMusicLoop(entry.id as LoopId) ? BUDGET.stem : BUDGET.ambience : BUDGET.effect;
-      if (bytes.byteLength > limit || this.replacementBytes + bytes.byteLength > BUDGET.total) throw new Error('Encoded sound budget exceeded (150 KB effect / 500 KB ambience / 2 MB stem / 60 MB total)');
+      if (encodedBytes > limit || this.replacementBytes + encodedBytes > BUDGET.total) throw new Error('Encoded sound budget exceeded (150 KB effect / 500 KB ambience / 2 MB stem / 60 MB total)');
       const decoded = await this.context.decodeAudioData(bytes);
       if(this.requests.signal.aborted) return;
       const expectedDuration = isMusicLoop(entry.id as LoopId) ? MUSIC_SECONDS : AUDIO_CLOCK.ambienceSeconds;
       if (entry.isLoop && Math.abs(decoded.duration - expectedDuration) > 0.002) throw new Error(`Loop must be exactly ${expectedDuration.toFixed(6)} seconds for sample-accurate synchronization`);
-      if(this.replacementBytes+bytes.byteLength>BUDGET.total) throw new Error('Concurrent audio loads exceed the total encoded budget');
-      this.replacementBytes += bytes.byteLength;
+      if(this.replacementBytes+encodedBytes>BUDGET.total) throw new Error('Concurrent audio loads exceed the total encoded budget');
+      this.replacementBytes += encodedBytes;
       if (entry.isLoop) this.loops.set(entry.id as LoopId, decoded);
       else this.effects.set(entry.id as SoundId, [decoded]);
     } catch (error: unknown) {

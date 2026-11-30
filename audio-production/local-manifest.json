@@ -1,0 +1,42 @@
+{
+  "loops": {
+    "air": "/audio-production/runtime/ambience/air.ogg",
+    "drips": "/audio-production/runtime/ambience/drips.ogg",
+    "electric": "/audio-production/runtime/ambience/electric.ogg",
+    "slime": "/audio-production/runtime/ambience/slime.ogg",
+    "shop": "/audio-production/runtime/ambience/shop.ogg",
+    "swarm": "/audio-production/runtime/ambience/swarm.ogg",
+    "wormRubble": "/audio-production/runtime/ambience/worm-rubble.ogg",
+    "slugDrag": "/audio-production/runtime/ambience/slug-drag.ogg"
+  },
+  "effects": {
+    "gun.pistol": "/audio-production/runtime/sfx/weapons/pistol-fire.ogg",
+    "reload.pistol": "/audio-production/runtime/sfx/weapons/pistol-reload.ogg",
+    "reload.smg": "/audio-production/runtime/sfx/weapons/smg-reload.ogg",
+    "quiet.shotgun": "/audio-production/runtime/sfx/weapons/shotgun-suppressed.ogg",
+    "reload.shotgun": "/audio-production/runtime/sfx/weapons/shotgun-reload.ogg",
+    "reload.pulse": "/audio-production/runtime/sfx/weapons/pulse-reload.ogg",
+    "gun.rocket": "/audio-production/runtime/sfx/weapons/rocket-fire.ogg",
+    "reload.rocket": "/audio-production/runtime/sfx/weapons/rocket-reload.ogg",
+    "alert.bug": "/audio-production/runtime/sfx/creatures/bug-alert.ogg",
+    "alert.queen": "/audio-production/runtime/sfx/creatures/queen-alert.ogg",
+    "alert.cocoon": "/audio-production/runtime/sfx/creatures/cocoon-alert.ogg",
+    "alert.beetle": "/audio-production/runtime/sfx/creatures/beetle-alert.ogg",
+    "alert.jellyfish": "/audio-production/runtime/sfx/creatures/jellyfish-alert.ogg",
+    "alert.worm": "/audio-production/runtime/sfx/creatures/worm-alert.ogg",
+    "alert.slug": "/audio-production/runtime/sfx/creatures/slug-alert.ogg",
+    "armor": "/audio-production/runtime/sfx/impacts/armor.ogg",
+    "death.shell": "/audio-production/runtime/sfx/impacts/death-shell.ogg",
+    "death.flesh": "/audio-production/runtime/sfx/impacts/death-flesh.ogg",
+    "sever": "/audio-production/runtime/sfx/impacts/sever.ogg",
+    "execute": "/audio-production/runtime/sfx/impacts/execute.ogg",
+    "explosion": "/audio-production/runtime/sfx/impacts/explosion.ogg",
+    "tinnitus": "/audio-production/runtime/sfx/player/tinnitus.ogg",
+    "coin": "/audio-production/runtime/sfx/ui/coin.ogg",
+    "ammo": "/audio-production/runtime/sfx/ui/ammo.ogg",
+    "gate": "/audio-production/runtime/sfx/ui/gate.ogg",
+    "win": "/audio-production/runtime/sfx/ui/win.ogg",
+    "death": "/audio-production/runtime/sfx/ui/death.ogg",
+    "adrenaline": "/audio-production/runtime/sfx/ui/adrenaline.ogg"
+  }
+}

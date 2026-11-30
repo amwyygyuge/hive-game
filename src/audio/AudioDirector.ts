@@ -6,6 +6,7 @@ import { MusicMixer, MusicScore } from './MusicScore';
 import { Soundscape } from './Soundscape';
 import { EventSounds } from './EventSounds';
 import { AUDIO_CLOCK, type AudioDiagnostics, type AudioDirectorOptions } from './types';
+import localManifest from '../../audio-production/local-manifest.json';
 
 const DEFAULT:AudioLevels={music:0.5,effects:0.7,ambience:0.45,isMuted:false};
 
@@ -45,7 +46,8 @@ export class AudioDirector {
 
   private async initialize(context:AudioContext):Promise<void> {
     this.graph=new AudioGraph(context);this.graph.setLevels(this.levels);
-    const bank=new SoundBank(context);this.bank=bank;await bank.compose(this.options.manifest);
+    const manifest = this.options.manifest ?? (import.meta.env.DEV ? localManifest : {});
+    const bank=new SoundBank(context);this.bank=bank;await bank.compose(manifest);
     if(this.isDisposed) {bank.dispose();return;}
     this.player=new SpatialPlayer({graph:this.graph,bank:this.bank,screenRight:this.options.screenRight??{x:1,z:0}});
     this.music=new MusicMixer(this.graph,this.bank);

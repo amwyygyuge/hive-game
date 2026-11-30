@@ -9,6 +9,9 @@ const FOG_FAR_SPAN = 25;
 const FOG_FAR = RENDER.fill.map(fill => FOG_FAR_BASE + fill * FOG_FAR_SPAN);
 const FLASHLIGHT_SHADOW_NEAR = 0.3;
 const FLASHLIGHT_SHADOW_FAR = 26;
+// A light at the player's own origin blasts the character model at point-blank range (vertex colors wash to white).
+// The handheld beam starts at the weapon, ahead of the body.
+const FLASHLIGHT_FORWARD_OFFSET = 0.7;
 
 /** Drives the darkness level (ambient/fill/fog) from the battery count, and carries the flashlight, muzzle and glow lights. */
 export class Lighting {
@@ -44,7 +47,7 @@ export class Lighting {
     const dx = options.aim.x - options.player.x;
     const dz = options.aim.z - options.player.z;
     const length = Math.max(0.001, Math.hypot(dx, dz));
-    this.flashlight.position.set(options.player.x, RENDER.flashlightHeight, options.player.z);
+    this.flashlight.position.set(options.player.x + (dx / length) * FLASHLIGHT_FORWARD_OFFSET, RENDER.flashlightHeight, options.player.z + (dz / length) * FLASHLIGHT_FORWARD_OFFSET);
     // Handheld sway and breathing: a few tenths of a degree plus a couple percent intensity, enough to feel alive.
     const sway = Math.sin(options.elapsed * 1.7) * 0.09 + Math.sin(options.elapsed * 4.3 + 0.7) * 0.04;
     const handheld = 1 + Math.sin(options.elapsed * 2.3) * 0.018 + Math.sin(options.elapsed * 7.7 + 1.3) * 0.03;

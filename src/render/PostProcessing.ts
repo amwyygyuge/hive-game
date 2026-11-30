@@ -7,7 +7,7 @@ import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { ColorGrade } from './ColorGrade';
 import { GpuProfiler, type GpuStats } from './GpuProfiler';
 import { VolumetricLight, type VolumetricLightingSources } from './VolumetricLight';
-import type { LampLightmapUniforms } from './MaterialEffects';
+import type { LampLightmapUniforms, VisibilityUniforms } from './MaterialEffects';
 import { RENDER } from './config';
 
 const MSAA_SAMPLES = 4;
@@ -61,6 +61,7 @@ export class PostProcessingPipeline {
 
   attachVolumetricSources(sources: VolumetricLightingSources): void { this.volumetric.attachLighting(sources); }
   attachLampLightmap(lamp: LampLightmapUniforms): void { this.volumetric.attachLamp(lamp); }
+  attachVisibility(visibility: VisibilityUniforms): void { this.volumetric.attachVisibility(visibility); }
 
   setQuality(quality: RenderQuality): void {
     if (quality === 'high') this.ensureComposer();

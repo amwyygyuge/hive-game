@@ -32,7 +32,8 @@ export interface PropView extends Vec2 { id: number; kind: 'barrel' | 'electric'
 export interface WallView extends Vec2 { width: number; depth: number; height: number }
 export interface RegionView extends Vec2 { id: number; name: string; subtitle: string; width: number; depth: number; tier: number }
 export interface Decoration extends Vec2 { model: string; angle: number; scale: number }
-export interface WorldLayout { width: number; depth: number; spawn: Vec2; shop: Vec2; gate: Vec2; exit: Vec2; walls: WallView[]; regions: RegionView[]; decorations: Decoration[] }
+export interface BlockerView { x: number; z: number; width: number; depth: number; active: boolean }
+export interface WorldLayout { width: number; depth: number; spawn: Vec2; shop: Vec2; gate: Vec2; exit: Vec2; walls: WallView[]; blockers: BlockerView[]; regions: RegionView[]; decorations: Decoration[] }
 export interface GameState {
   phase: RunPhase; elapsed: number; seed: number; player: PlayerView; runId:number; time:TimeView;
   enemies: EnemyView[]; projectiles: ProjectileView[]; pickups: PickupView[];

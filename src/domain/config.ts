@@ -67,5 +67,6 @@ export const RULES = {
   ammoChance:0.15, ammoRecovery:0.3, electricRange:7, electricChain:4,
   electricDamage:45, electricStun:1.5, electricRecharge:25, hitGrace:0.35,
   messageDuration:4, footstepInterval:0.36, footstepNoise:6, partFraction:0.3,
+  doorWidth:5.6, doorDepth:0.6,
   armorScale:0.2, frontArc:0.9, gunHeatPerShot:0.1, heatDecay:0.04,
 } as const;

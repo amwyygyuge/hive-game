@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { POINT_ATTENUATION_GLSL, SPOT_ATTENUATION_GLSL, SpotLightSampler } from './LightSampling';
-import type { LampLightmapUniforms } from './MaterialEffects';
+import type { LampLightmapUniforms, VisibilityUniforms } from './MaterialEffects';
 import { RENDER } from './config';
 
 const NOISE_SIZE = 256;
@@ -35,6 +35,7 @@ uniform sampler2D fogNoise;
 uniform sampler2DShadow shadowDepth;
 uniform sampler2D cookie;
 uniform sampler2D lampMap;
+uniform sampler2D visibilityMap;
 uniform mat4 inverseProjection;
 uniform mat4 cameraWorld;
 uniform mat4 shadowMatrix;
@@ -118,7 +119,7 @@ void main() {
     float flicker = 1.0 - lampFlicker * (0.5 + 0.5 * sin(lampUv.x * 37.0 + lampTime * 11.0) * sin(lampUv.y * 29.0 - lampTime * 8.0));
     vec3 lamp = texture2D(lampMap, lampUv).rgb * flicker;
     float lampHeight = exp(-max(point.y, 0.0) * 1.4);
-    scatter += lamp * ambientStrength * lampHeight * fog;
+    scatter += lamp * ambientStrength * lampHeight * fog * texture2D(visibilityMap, lampUv).r;
   }
 
   scatter *= stepLength * density;
@@ -242,6 +243,7 @@ export class VolumetricLight extends Pass {
         shadowDepth: { value: this.depthPixel },
         cookie: { value: this.whitePixel },
         lampMap: { value: this.whitePixel },
+        visibilityMap: { value: this.whitePixel },
         inverseProjection: { value: new Matrix4() },
         cameraWorld: { value: new Matrix4() },
         worldCameraPosition: { value: new Vector3() },
@@ -299,6 +301,9 @@ export class VolumetricLight extends Pass {
   attachLamp(lamp: LampLightmapUniforms): void {
     this.lamp = lamp;
     this.march.uniforms.ambientStrength.value = RENDER.volumetric.ambientStrength;
+  }
+  attachVisibility(visibility: VisibilityUniforms): void {
+    this.march.uniforms.visibilityMap.value = visibility.map.value;
   }
 
   resize(options: { width: number; height: number }): void {

@@ -28,7 +28,7 @@ export const RENDER = {
   grade: { saturation: 1.12, contrast: 0.12, aberration: 0.0012, vignette: 0.45, grain: 0.028, shadowTint: [0.004, 0.012, 0.026], highlightTint: [0.012, 0.006, -0.002] },
   ambient: [0.62, 0.53, 0.44, 0.22, 0.16, 0.085, 0.065],
   fill: [1.0, 0.8, 0.65, 0.28, 0.2, 0.065, 0.055],
-  fogDensity: 0.026, background: 0x071013, corpseLimit: 96,
+  fogDensity: 0.026, background: 0x000000, corpseLimit: 96,
 } as const;
 export const BLOOD_GREEN = new Set<EnemyKind>(['bug', 'aphid', 'parasite', 'centipede', 'queen', 'cocoon', 'wasp', 'mantis', 'slug']);
 export const FLYING = new Set<EnemyKind>(['wasp', 'bat', 'moth', 'jellyfish']);

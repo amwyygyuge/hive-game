@@ -90,11 +90,11 @@ export class ActorView {
     this.weaponAnchor.add(this.weapon.root);
   }
 
-  updateEnemy(enemy:EnemyView,options:{snapshot:GameSnapshot;timing:FrameTiming}):void {
+  updateEnemy(enemy:EnemyView,options:{snapshot:GameSnapshot;timing:FrameTiming;isInSight:boolean}):void {
     const {snapshot,timing}=options,p=snapshot.player,dt=timing.worldDelta;
     const range=Math.hypot(p.x-enemy.x,p.z-enemy.z);
     const isHidden=enemy.state==='underground'||enemy.state==='hidden'||enemy.state==='warning';
-    this.group.visible=range<RENDER.cullDistance&&!isHidden;
+    this.group.visible=range<RENDER.cullDistance&&!isHidden&&options.isInSight;
     if(!this.group.visible&&!enemy.isDead) return;
     const floating=FLYING.has(enemy.kind)&&!enemy.isSevered&&!enemy.isDead;
     const height=floating?ACTOR.floatingHeight+Math.sin(snapshot.time.worldElapsed*2+enemy.id)*0.15:0;

@@ -1,7 +1,9 @@
 import { DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, SpotLight } from 'three';
-import type { GameSnapshot, HazardView } from '../contracts';
+import type { GameSnapshot, HazardView, Vec2 } from '../contracts';
 import { AssetLibrary, type ModelInstance } from './AssetLibrary';
 import { MODEL } from './config';
+
+const DOOR_PROBE_DISTANCE=0.9;
 
 const SIGNAL={battery:0xa7ee70,shop:0xf1ce8b,alarm:0xe95e4f} as const;
 const BATTERY_GLOW={available:1.8,idle:0.06} as const;
@@ -34,29 +36,40 @@ export class SceneObjects {
     }
   }
 
-  update(snapshot:GameSnapshot):void {
+  update(snapshot:GameSnapshot,isVisible:(point:Vec2)=>boolean):void {
     const used=this.usedItems;used.clear();
     for(const battery of snapshot.batteries) {
       used.add(battery.id);
       const item=this.obtain(battery.id,MODEL.battery);
-      item.group.visible=!battery.isCollected;item.group.position.set(battery.x,0,battery.z);item.group.scale.setScalar(0.5);
+      item.group.visible=!battery.isCollected&&isVisible(battery);item.group.position.set(battery.x,0,battery.z);item.group.scale.setScalar(0.5);
       item.model?.materials.forEach(material=>{material.emissive.set(battery.isAvailable?SIGNAL.battery:0x384d30);material.emissiveIntensity=battery.isAvailable?BATTERY_GLOW.available:BATTERY_GLOW.idle;});
     }
     for(const prop of snapshot.props) {
       used.add(prop.id);const item=this.obtain(prop.id,MODEL[prop.kind]);
-      item.group.position.set(prop.x,0,prop.z);item.group.visible=prop.hp>0;
+      item.group.position.set(prop.x,0,prop.z);
+      // A closed door's footprint blocks the masking ray, so probe in front of its face toward the player instead.
+      item.group.visible=prop.hp>0&&(prop.kind==='door'?this.isDoorInSight(prop,snapshot.player,isVisible):isVisible(prop));
       item.group.rotation.y=prop.kind==='door'?(prop.isActive?0:Math.PI/2):prop.angle;
       if(prop.kind==='door') item.group.scale.set(2.8,1,1);
     }
     for(const pickup of snapshot.pickups) {
       used.add(pickup.id);const item=this.obtain(pickup.id,null,pickup.kind);
+      item.group.visible=isVisible(pickup);
       item.group.position.set(pickup.x,0.35+Math.sin(snapshot.elapsed*4+pickup.id)*0.1,pickup.z);
     }
     for(const [id,item] of this.items) {
       if(used.has(id)) continue;
       item.model?.dispose();item.group.removeFromParent();this.items.delete(id);
     }
-    this.updateHazards(snapshot);
+    for(const decoration of this.decorations) decoration.root.visible=isVisible(decoration.root.position);
+    this.updateHazards(snapshot,isVisible);
+  }
+
+  /** Doors sit inside the wall line; the ray that reaches the player crosses their own footprint. */
+  private isDoorInSight(prop:Vec2,player:Vec2,isVisible:(point:Vec2)=>boolean):boolean {
+    const dx=player.x-prop.x,dz=player.z-prop.z;
+    const length=Math.hypot(dx,dz)||1;
+    return isVisible({x:prop.x+(dx/length)*DOOR_PROBE_DISTANCE,z:prop.z+(dz/length)*DOOR_PROBE_DISTANCE});
   }
 
   private obtain(id:number,modelName:string|null,kind:'coin'|'ammo'|'health'='coin'):Item {
@@ -68,11 +81,12 @@ export class SceneObjects {
     const item={group,model};this.items.set(id,item);this.group.add(group);return item;
   }
 
-  private updateHazards(snapshot:GameSnapshot):void {
+  private updateHazards(snapshot:GameSnapshot,isVisible:(point:Vec2)=>boolean):void {
     const used=this.usedHazards;used.clear();
     for(const hazard of snapshot.hazards) {
       used.add(hazard.id);
       const mesh=this.obtainHazard(hazard);
+      mesh.visible=isVisible(hazard);
       mesh.position.set(hazard.x,0.07,hazard.z);mesh.scale.set(hazard.radius,hazard.radius,1);
       const material=mesh.material as MeshBasicMaterial;
       material.color.set(POOL_COLORS[hazard.kind]);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { GameSession } from '../src/domain/GameSession';
 import { Run } from '../src/domain/Run';
 import { RULES } from '../src/domain/config';
+import { Sight } from '../src/domain/Sight';
 import type { GameEvent, InputFrame } from '../src/contracts';
 
 const STEP=1/60;
@@ -223,4 +224,21 @@ test('crabs move laterally and destroyed spider abdomens cancel locomotion and j
   run.combat.damage.hit({enemy:spider,amount:20,point:{x:-3,z:6}});assert.equal(spider.isSevered,true);
   const wounded={x:spider.x,z:spider.z};run.creatures.step(1);run.creatures.step(1);
   assert.equal(spider.x,wounded.x);assert.equal(spider.z,wounded.z);assert.notEqual(spider.state,'leaping');
+});
+
+test('sight culls stop at walls and closed door footprints only',()=>{
+  const run=createRun(),walls=run.world.layout.walls;
+  const radius=Math.hypot(run.world.layout.width,run.world.layout.depth);
+  const open=new Sight({occluders:walls,radius});
+  assert.equal(open.isVisible({x:0,z:28},{x:0,z:18}),true);
+  assert.equal(open.isVisible({x:0,z:28},{x:-10,z:18}),false);
+  assert.equal(open.isVisible({x:0,z:20},{x:0,z:14}),true);
+  const door={x:0,z:17,width:RULES.doorWidth,depth:RULES.doorDepth};
+  const closed=new Sight({occluders:[...walls,door],radius});
+  assert.equal(closed.isVisible({x:0,z:20},{x:0,z:14}),false);
+  const polygon=closed.visibilityPolygon({x:0,z:20});
+  assert.ok(polygon.count>8);
+  for(const point of polygon.points.slice(0,polygon.count)) {
+    assert.ok(point.x>=-40&&point.x<=40&&point.z>=-40&&point.z<=40);
+  }
 });

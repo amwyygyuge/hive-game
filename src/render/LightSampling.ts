@@ -1,6 +1,6 @@
 import { Color, type SpotLight, Vector3 } from 'three';
 
-/** Per-frame spotlight state shared by the shaders that reconstruct the flashlight cone (fog, dust). */
+/** Per-frame spotlight state shared by the shaders that reconstruct the flashlight cone (fog, volumetric beam). */
 export interface SpotLightState {
   readonly position: Vector3;
   readonly direction: Vector3;
@@ -13,7 +13,7 @@ export interface SpotLightState {
 }
 
 /**
- * Reads a pinned spotlight (flashlight) once per frame. The volumetric pass and the dust field both consume this,
+ * Reads a pinned spotlight (flashlight) once per frame. The volumetric pass consumes this,
  * so the cone math lives in one GLSL function and one CPU sampler instead of drifting apart.
  */
 export class SpotLightSampler {

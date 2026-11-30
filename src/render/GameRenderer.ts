@@ -12,11 +12,11 @@ import { ENEMY_MODELS, RENDER } from './config';
 import { ImpactOverlay } from './ImpactOverlay';
 import { PostProcessingPipeline } from './PostProcessing';
 import { SceneEnvironment } from './SceneEnvironment';
+import { VisibilityMask } from './VisibilityMask';
 
 import { WeaponFeedback } from './WeaponFeedback';
 import { CorpseManager } from './CorpseManager';
 import { DebrisPool } from './DebrisPool';
-import { DustMotes } from './DustMotes';
 import { interpolatePose } from './interpolation';
 interface ContextHooks {lost:()=>void;restored:()=>void;failed:(error:unknown)=>void}
 export interface DebugLayer {update(snapshot:GameSnapshot):void;dispose():void}
@@ -46,7 +46,7 @@ export class GameRenderer {
   private world:World|null=null;
   private objects:SceneObjects|null=null;
   private effects:CombatEffects|null=null;
-  private dust:DustMotes|null=null;
+  private visibility:VisibilityMask|null=null;
   private debug:DebugLayer|null=null;
   private runId=-1;
   private elapsed=0;
@@ -77,12 +77,12 @@ export class GameRenderer {
   async initialize(snapshot:GameSnapshot,onProgress?:(message:string)=>void):Promise<void> {
     await this.assets.initialize(snapshot,onProgress);
     if(this.isDisposed||this.hasInitialized) return;
-    this.world=new World({scene:this.scene,snapshot,textures:this.textures,assets:this.assets});
+    this.visibility=new VisibilityMask({width:snapshot.world.width,depth:snapshot.world.depth});
+    this.world=new World({scene:this.scene,snapshot,textures:this.textures,assets:this.assets,visibility:this.visibility.uniforms});
     this.pipeline.attachLampLightmap(this.world.lampLightmap.uniforms);
-    this.dust=new DustMotes({world:{width:snapshot.world.width,depth:snapshot.world.depth},lamp:this.world.lampLightmap.uniforms});
-    this.dust.setPixelRatio(this.pixelRatio);this.scene.add(this.dust.object);
+    this.pipeline.attachVisibility(this.visibility.uniforms);
     this.objects=new SceneObjects(this.assets,snapshot);this.scene.add(this.objects.group);
-    this.effects=new CombatEffects(this.scene,this.textures);this.effects.seedScenery(snapshot);this.effects.setPixelRatio(this.pixelRatio);
+    this.effects=new CombatEffects(this.scene,this.textures,{visibility:this.visibility.uniforms,mask:this.world.lampLightmap.uniforms});this.effects.seedScenery(snapshot);this.effects.setPixelRatio(this.pixelRatio);
     this.player=new ActorView(this.assets,{});this.scene.add(this.player.group);
     this.camera.update({player:snapshot.player,aim:this.aim,dt:1});this.hasInitialized=true;this.assets.preload();
   }
@@ -99,11 +99,12 @@ export class GameRenderer {
     this.aim.x=this.playerPose.x+Math.sin(snapshot.player.angle)*snapshot.player.flashlightRange;
     this.aim.z=this.playerPose.z+Math.cos(snapshot.player.angle)*snapshot.player.flashlightRange;
     this.camera.update({player:this.playerPose,aim:this.aim,dt:timing.realDelta});
+    this.visibility?.update({renderer:this.engine,player:this.playerPose,walls:snapshot.world.walls,blockers:snapshot.world.blockers});
     this.player.updatePlayer(snapshot.player,timing);this.updateActors(snapshot,timing);
     this.consumeEvents(events,snapshot);this.player.applyRecoil(this.feedback.recoil);this.animateCamera();
-    this.objects.update(snapshot);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});
+    this.world.updateVisibility(this.isPointVisible);
+    this.objects.update(snapshot,this.isPointVisible);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});
     this.debris.update(timing.worldDelta);this.updateLight(snapshot,timing.playerDelta);this.world.updateGate(snapshot.gatePhase);
-    this.dust?.update({elapsed:this.elapsed,flashlight:this.lighting.flashlight,muzzle:this.lighting.muzzleLight,explosion:this.lighting.explosionLight});
     this.impacts.update(this.camera.camera,{dt:timing.playerDelta,events});this.debug?.update(snapshot);
     if(!this.feedback.isHoldingFrame||timing.isPaused) this.pipeline.render({elapsed:this.elapsed});
   }
@@ -133,7 +134,7 @@ export class GameRenderer {
       if(!existing&&(range>RENDER.cullDistance||!this.assets.has(ENEMY_MODELS[enemy.kind]))) continue;
       const actor=existing??new ActorView(this.assets,{enemy});
       if(!existing) {this.actors.set(enemy.id,actor);this.scene.add(actor.group);}
-      actor.updateEnemy(enemy,{snapshot,timing});
+      actor.updateEnemy(enemy,{snapshot,timing,isInSight:this.isPointVisible(enemy)});
       if(enemy.isDead) {this.corpses.add(enemy,actor);actor.dispose();this.actors.delete(enemy.id);}
     }
     for(const [id,actor] of this.actors) {
@@ -141,6 +142,8 @@ export class GameRenderer {
       actor.dispose();this.actors.delete(id);
     }
   }
+  /** Render-side sight test: walls plus every active blocker, matching what the visibility mask darkens. */
+  private readonly isPointVisible=(point:Vec2):boolean=>this.visibility?.isVisible(point)??true;
   private updateLight(snapshot:GameSnapshot,dt:number):void {
     this.playerPosition.set(this.playerPose.x,0,this.playerPose.z);
     this.lighting.update({batteriesCollected:snapshot.batteriesCollected,player:this.playerPose,aim:this.aim,elapsed:this.elapsed,dt});
@@ -154,7 +157,7 @@ export class GameRenderer {
     this.pixelRatio=Math.min(options.quality==='low'?1:RENDER.maxPixelRatio,window.devicePixelRatio);
     this.engine.setPixelRatio(this.pixelRatio);
     this.engine.shadowMap.enabled=options.quality==='high';
-    this.pipeline.setQuality(options.quality);this.effects?.setPixelRatio(this.pixelRatio);this.dust?.setPixelRatio(this.pixelRatio);this.resize();
+    this.pipeline.setQuality(options.quality);this.effects?.setPixelRatio(this.pixelRatio);this.resize();
   }
   aimFromScreen(clientX:number,clientY:number):Vec2 {return this.camera.aimFromScreen(clientX,clientY);}
   resize():void {
@@ -179,7 +182,7 @@ export class GameRenderer {
   dispose():void {
     if(this.isDisposed) return;
     this.isDisposed=true;this.lifecycle.abort();this.debug?.dispose();this.resetRun();
-    this.player?.dispose();this.objects?.dispose();this.dust?.dispose();this.world?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();
+    this.player?.dispose();this.objects?.dispose();this.world?.dispose();this.visibility?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();
     this.pipeline.dispose();this.environment.dispose();this.assets.dispose();this.textures.dispose();this.lighting.dispose();this.engine.dispose();this.engine.domElement.remove();
   }
 }

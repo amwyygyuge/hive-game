@@ -4,7 +4,7 @@ import type { Enemy } from './entities';
 import { RULES } from './config';
 import { distance, retain } from './math';
 
-const PROP = { barrelHp: 24, crateHp: 18, electricHp: 40, doorHp: 220, doorWidth: 5.6, doorDepth: 0.6, useRange: 2.4, gold: 100 } as const;
+const PROP = { barrelHp: 24, crateHp: 18, electricHp: 40, doorHp: 220, useRange: 2.4, gold: 100 } as const;
 const HAZARD = { poolRadius: 2.2, flameRadius: 3, fireScale: 0.5, waterDuration: Infinity, hitInterval: 0.5 } as const;
 const BARRELS: Vec2[] = [{x:-5,z:8},{x:5,z:2},{x:-23,z:4},{x:25,z:10},{x:-23,z:-12},{x:23,z:-19},{x:8,z:-31}];
 const CRATES: Vec2[] = [{x:-8,z:28},{x:-30,z:11},{x:31,z:11},{x:-33,z:-18},{x:33,z:-18},{x:9,z:-20}];
@@ -29,7 +29,7 @@ export class Environment {
   private addProp(args: {x:number;z:number;kind:PropView['kind'];hp:number}): void {
     const prop: PropView = {...args,id:this.run.nextId(),maxHp:args.hp,isActive:false,angle:0};
     this.run.props.push(prop);
-    if (args.kind === 'door') this.run.world.blockers.push({id:prop.id,x:prop.x,z:prop.z,width:PROP.doorWidth,depth:PROP.doorDepth,active:false});
+    if (args.kind === 'door') this.run.world.blockers.push({id:prop.id,x:prop.x,z:prop.z,width:RULES.doorWidth,depth:RULES.doorDepth,active:false});
   }
 
   addHazard(args: Omit<HazardView,'id'>): HazardView {
@@ -124,7 +124,7 @@ export class Environment {
   interactDoor():boolean {
     const door=this.run.props.find(prop=>prop.kind==='door'&&prop.hp>0&&distance(prop,this.run.player)<PROP.useRange);
     if (!door) return false;
-    const isOccupied=this.run.enemies.some(enemy=>!enemy.isDead&&Math.abs(enemy.z-door.z)<enemy.radius+PROP.doorDepth&&Math.abs(enemy.x-door.x)<PROP.doorWidth/2);
+    const isOccupied=this.run.enemies.some(enemy=>!enemy.isDead&&Math.abs(enemy.z-door.z)<enemy.radius+RULES.doorDepth&&Math.abs(enemy.x-door.x)<RULES.doorWidth/2);
     if (!door.isActive&&isOccupied) {this.run.message('门框内有虫群，无法关闭。');return true;}
     this.setDoor(door,!door.isActive);
     this.run.message(door.isActive?'防火门已关闭。虫群会持续破门。':'防火门已打开。');

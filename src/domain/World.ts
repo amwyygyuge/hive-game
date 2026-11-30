@@ -52,7 +52,7 @@ export class World {
   private readonly rayCandidates:(WallView & {id:number})[]=[];
   constructor() {
     for(const room of ROOMS) this.carve(room);
-    this.layout={width:80,depth:80,spawn:{x:0,z:28},shop:{x:6,z:28},gate:{x:0,z:34},exit:{x:0,z:38},walls:this.buildWalls(),regions:ROOMS,decorations:DECORATIONS};
+    this.layout={width:80,depth:80,spawn:{x:0,z:28},shop:{x:6,z:28},gate:{x:0,z:34},exit:{x:0,z:38},walls:this.buildWalls(),blockers:this.blockers,regions:ROOMS,decorations:DECORATIONS};
     for(const [id,wall] of this.layout.walls.entries()) this.wallIndex.upsert({...wall,id},{minX:wall.x-wall.width/2,maxX:wall.x+wall.width/2,minZ:wall.z-wall.depth/2,maxZ:wall.z+wall.depth/2});
   }
   private carve(room:RegionView):void {

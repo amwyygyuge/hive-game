@@ -2,11 +2,11 @@ import {
   BoxGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial,
   PlaneGeometry, Quaternion, RingGeometry, Scene, Texture, Vector2, Vector3,
 } from 'three';
-import type { GameSnapshot, GatePhase, WallView } from '../contracts';
+import type { GameSnapshot, GatePhase, Vec2, WallView } from '../contracts';
 import type { AssetLibrary, ModelInstance } from './AssetLibrary';
 import { BakedLampLightmap } from './BakedLampLightmap';
 import { MODEL, RENDER } from './config';
-import { applyFloorLampLightmap, applyWallMaterial, type WallFxUniforms } from './MaterialEffects';
+import { applyFloorLampLightmap, applyVisibilityFade, applyWallMaterial, type VisibilityUniforms, type WallFxUniforms } from './MaterialEffects';
 import type { ProceduralTextures } from './ProceduralTextures';
 
 const WALL_CUT_HEIGHT = 1.6;
@@ -22,11 +22,16 @@ export class World {
   readonly wallUniforms: WallFxUniforms;
   readonly lampLightmap: BakedLampLightmap;
   private readonly gatePanels:Group[]=[];
+  private readonly gateRoots=new Set<Group>();
   private readonly models:ModelInstance[]=[];
   private readonly floorTextures:Texture[]=[];
+  private readonly regionPlates:Mesh[]=[];
+  private readonly visibility:VisibilityUniforms;
+  private shopRing:Mesh|null=null;
 
-  constructor(options: { scene: Scene; snapshot: GameSnapshot; textures: ProceduralTextures; assets: AssetLibrary }) {
+  constructor(options: { scene: Scene; snapshot: GameSnapshot; textures: ProceduralTextures; assets: AssetLibrary; visibility: VisibilityUniforms }) {
     const { scene, snapshot, textures, assets } = options;
+    this.visibility = options.visibility;
     scene.add(this.group);
     this.lampLightmap = new BakedLampLightmap({ regions: snapshot.world.regions, walls: snapshot.world.walls, width: snapshot.world.width, depth: snapshot.world.depth, stageCount: RENDER.ambient.length });
     this.buildFloor(snapshot, textures);
@@ -44,23 +49,25 @@ export class World {
       texture.needsUpdate = true;
     }
     const material = new MeshStandardMaterial({ map, normalMap, roughnessMap, normalScale: new Vector2(0.6, 0.6), roughness: 1, metalness: 0.08, color: 0x9aa3a6 });
-    applyFloorLampLightmap(material, this.lampLightmap.uniforms);
+    applyFloorLampLightmap(material, { lamp: this.lampLightmap.uniforms, visibility: this.visibility });
     const floor = new Mesh(new PlaneGeometry(snapshot.world.width, snapshot.world.depth), material);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.group.add(floor);
     for (const region of snapshot.world.regions) {
-      const plate = new Mesh(new PlaneGeometry(region.width, region.depth),
-        new MeshStandardMaterial({ color: TIER_TINT[Math.min(region.tier, TIER_TINT.length - 1)], roughness: 0.92, transparent: true, opacity: 0.22 }));
+      const plateMaterial = new MeshStandardMaterial({ color: TIER_TINT[Math.min(region.tier, TIER_TINT.length - 1)], roughness: 0.92, transparent: true, opacity: 0.22 });
+      applyVisibilityFade(plateMaterial, { visibility: this.visibility, mask: this.lampLightmap.uniforms, channel: 'alpha' });
+      const plate = new Mesh(new PlaneGeometry(region.width, region.depth), plateMaterial);
       plate.rotation.x = -Math.PI / 2;
       plate.position.set(region.x, 0.02, region.z);
+      this.regionPlates.push(plate);
       this.group.add(plate);
     }
   }
 
   private buildWalls(walls: readonly WallView[], textures: ProceduralTextures): WallFxUniforms {
     const material = new MeshStandardMaterial({ map: textures.wall.map, roughness: 0.72, metalness: 0.18, color: 0xaab0b2 });
-    const uniforms = applyWallMaterial(material, { cutHeight: WALL_CUT_HEIGHT, textureScale: WALL_TEXTURE_SCALE, lamp: this.lampLightmap.uniforms });
+    const uniforms = applyWallMaterial(material, { cutHeight: WALL_CUT_HEIGHT, textureScale: WALL_TEXTURE_SCALE, lamp: this.lampLightmap.uniforms, visibility: this.visibility });
     const instanced = new InstancedMesh(new BoxGeometry(1, 1, 1), material, walls.length);
     instanced.castShadow = true;
     instanced.receiveShadow = true;
@@ -87,6 +94,7 @@ export class World {
     const ring = new Mesh(new RingGeometry(1.5, 1.57, 40), new MeshStandardMaterial({ color: 0xb0a274, emissive: 0xb0a274, emissiveIntensity: SHOP_RING_INTENSITY, side: DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(snapshot.world.shop.x, 0.03, snapshot.world.shop.z);
+    this.shopRing = ring;
     this.group.add(ring);
   }
 
@@ -98,6 +106,7 @@ export class World {
       panel.root.position.set(snapshot.world.gate.x + side,0,snapshot.world.gate.z);
       this.group.add(panel.root);
       this.gatePanels.push(panel.root);
+      this.gateRoots.add(panel.root);
     }
     const beacon = assets.create(MODEL.battery);
     this.models.push(beacon);
@@ -108,6 +117,13 @@ export class World {
 
   updateGate(phase:GatePhase):void {
     for(const panel of this.gatePanels) panel.position.y=phase==='open'?5:0;
+  }
+
+  /** Hides scenery meshes the player has no line of sight to; the sampler mask only covers floor and wall surfaces. */
+  updateVisibility(isVisible:(point:Vec2)=>boolean):void {
+    for(const model of this.models) model.root.visible=this.gateRoots.has(model.root)||isVisible(model.root.position);
+    for(const plate of this.regionPlates) plate.visible=isVisible(plate.position);
+    if(this.shopRing) this.shopRing.visible=isVisible(this.shopRing.position);
   }
 
   /** Swaps the prebaked stage texture; the bake owns lamp placement, so no per-frame light polling remains. */

@@ -25,9 +25,11 @@ export function circleHit(args:{from:Vec2;to:Vec2;center:Vec2;radius:number}):nu
   const t=(-bb-Math.sqrt(discriminant))/(2*aa);
   return t>=0&&t<=1?t:Infinity;
 }
-export function boxHit(args:{from:Vec2;to:Vec2;x:number;z:number;width:number;depth:number}):number {
+export interface BoxClip { near:number; far:number }
+/** Whole-segment slab test against a footprint; `clip` is caller-owned so hot loops can reuse it without allocating. */
+export function boxHitInto(args:{from:Vec2;to:Vec2;x:number;z:number;width:number;depth:number},clip:BoxClip):number {
   const {from,to,x,z,width,depth}=args;
-  const state={near:0,far:1};
+  clip.near=0;clip.far=1;
   for(const axis of ['x','z'] as const) {
     const center=axis==='x'?x:z, half=(axis==='x'?width:depth)/2;
     const delta=to[axis]-from[axis];
@@ -35,11 +37,14 @@ export function boxHit(args:{from:Vec2;to:Vec2;x:number;z:number;width:number;de
       if(from[axis]<center-half||from[axis]>center+half) return Infinity;
     } else {
       const a=(center-half-from[axis])/delta,b=(center+half-from[axis])/delta;
-      state.near=Math.max(state.near,Math.min(a,b)); state.far=Math.min(state.far,Math.max(a,b));
-      if(state.near>state.far) return Infinity;
+      clip.near=Math.max(clip.near,Math.min(a,b)); clip.far=Math.min(clip.far,Math.max(a,b));
+      if(clip.near>clip.far) return Infinity;
     }
   }
-  return state.near;
+  return clip.near;
+}
+export function boxHit(args:{from:Vec2;to:Vec2;x:number;z:number;width:number;depth:number}):number {
+  return boxHitInto(args,{near:0,far:1});
 }
 export class Random {
   private state:number;

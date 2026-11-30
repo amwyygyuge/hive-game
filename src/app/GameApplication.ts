@@ -50,7 +50,7 @@ export class GameApplication {
     this.applyPreferences();
     window.addEventListener('resize',()=>this.renderer.resize(),{signal:this.lifecycle.signal});
     window.addEventListener('pagehide',()=>this.dispose(),{signal:this.lifecycle.signal});
-    this.hud.update(this.session.getSnapshot(),SIMULATION_STEP);
+    this.hud.update(this.session.getSnapshot(),{dt:SIMULATION_STEP});
   }
 
   async initialize():Promise<void> {
@@ -90,7 +90,7 @@ export class GameApplication {
     this.isReplayPaused=action.type==='pause';
     if(action.type==='pause') this.audio.suspend();
     else void this.audio.unlock().catch(error=>this.hud.reportAudioError(error));
-    this.hud.update(this.session.getSnapshot(),SIMULATION_STEP);
+    this.hud.update(this.session.getSnapshot(),{dt:SIMULATION_STEP});
   }
 
   private async startRun(type:'start'|'restart'):Promise<void> {
@@ -103,7 +103,7 @@ export class GameApplication {
       this.session.dispatch({type});this.session.dispatch({type:'start'});this.isReplayPaused=false;
       this.recovery.hide();this.clock.reset();
       if(document.hidden||this.isContextLost) this.pauseForFocus();
-      this.hud.update(this.session.getSnapshot(),SIMULATION_STEP);
+      this.hud.update(this.session.getSnapshot(),{dt:SIMULATION_STEP});
     } catch(error:unknown) {this.showFailure(error,()=>{void this.startRun(type);});}
     finally {this.isStarting=false;}
   }
@@ -115,7 +115,7 @@ export class GameApplication {
   }
   private pauseForFocus():void {
     this.pendingInput=null;this.input.clear();this.clock.reset();this.isReplayPaused=true;
-    this.session.dispatch({type:'pause'});this.audio.suspend();this.hud.update(this.session.getSnapshot(),SIMULATION_STEP);
+    this.session.dispatch({type:'pause'});this.audio.suspend();this.hud.update(this.session.getSnapshot(),{dt:SIMULATION_STEP});
   }
 
   private readonly tick=(now:number):void=>{
@@ -131,7 +131,7 @@ export class GameApplication {
     if(this.isLoading||this.isContextLost) {timing.playerDelta=0;timing.worldDelta=0;timing.isPaused=true;}
     this.renderer.render(current,{timing,events});const rendered=performance.now();
     this.audio.update(current,events);const audible=performance.now();
-    this.hud.update(current,timing.realDelta);this.development?.update(current,events);
+    this.hud.update(current,{dt:timing.realDelta,events});this.development?.update(current,events);
     this.performance.record({simulation:simulated-started,render:rendered-simulated,audio:audible-rendered,frame:performance.now()-started});
     this.request=requestAnimationFrame(this.tick);
   };

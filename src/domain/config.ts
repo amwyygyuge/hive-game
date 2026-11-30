@@ -59,7 +59,7 @@ export const RULES = {
   executionThreshold:0.15, executionHeal:8, executionInvulnerability:0.6,
   magazineRecovery:0.2, comboWindow:3, adrenalineKills:40, slowDuration:3, slowScale:0.35,
   gateDuration:30, batteries:6, waveInterval:1.2, waveEliteAt:15, shopRange:3,
-  interactionRange:1.8, maxStep:1/60, maxFrame:0.25, enemyCap:110, gateEnemyCap:150,
+  interactionRange:1.8, doorRange:2.4, maxStep:1/60, maxFrame:0.25, enemyCap:110, gateEnemyCap:150,
   ambientCap:30, nestCap:6, minionCap:4, spawnInterval:6, baseVision:8,
   shotLife:1.4, bulletSpeed:42, rocketSpeed:20, stingerSpeed:10, projectileRadius:0.07,
   barrelRadius:3.5, barrelDamage:120, rocketRadius:3, acidDuration:12, fireDuration:5,

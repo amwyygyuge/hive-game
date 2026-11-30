@@ -8,6 +8,9 @@ export interface TimeView {tick:number;worldElapsed:number;worldScale:number;pla
 export interface FrameTiming {realDelta:number;playerDelta:number;worldDelta:number;alpha:number;isPaused:boolean}
 export type RunPhase = 'ready' | 'playing' | 'upgrade' | 'paused' | 'won' | 'lost';
 export type GatePhase = 'locked' | 'opening' | 'open';
+export type DamageType = 'contact' | 'projectile' | 'acid' | 'fire' | 'explosion';
+export type InteractionKind = 'execute' | 'battery' | 'shop' | 'gate' | 'door';
+export interface InteractionTarget extends Vec2 { kind: InteractionKind; id?: number }
 export type UpgradeId = 'health' | 'damage' | 'fireRate' | 'speed' | 'reload' | 'critical' | 'dash' | 'pickup' | 'regeneration' | 'flashlight' | 'nightVision' | 'quiet' | 'heartbeat' | 'greed' | 'learning';
 export interface UpgradeOption { id: UpgradeId; name: string; description: string; line: 'combat' | 'dark' | 'economy'; stacks: number; maxStacks: number }
 export interface WeaponSpec { id: WeaponId; name: string; price: number; damage: number; rate: number; magazine: number; reload: number; noise: number; pellets: number; reserve: number; model: string }
@@ -40,7 +43,7 @@ export interface GameState {
   batteries: BatteryView[]; hazards: HazardView[]; props: PropView[];
   batteriesCollected: number; gatePhase: GatePhase; gateRemaining: number;
   upgradeOptions: UpgradeOption[]; isShopOpen: boolean; message: string;
-  regionName: string; world: WorldLayout;
+  regionName: string; world: WorldLayout; interaction?: InteractionTarget | null;
 }
 export type GameSnapshot = DeepReadonly<GameState>;
 export interface InputFrame { moveX: number; moveZ: number; aim: Vec2; isFiring: boolean; dash: boolean; reload: boolean; interact: boolean; execute: boolean; adrenaline: boolean }
@@ -53,5 +56,5 @@ export type GameEventType = 'shot' | 'hit' | 'kill' | 'hurt' | 'reload' | 'empty
 export type HitPart = 'body' | 'segment' | 'leg' | 'abdomen' | 'horn' | 'wing' | 'arm';
 export interface AttackIdentity {sourceId:number;shotId:number;weapon?:WeaponId;isCritical:boolean}
 export interface HitResult extends AttackIdentity {targetId:number;part:HitPart;isArmored:boolean;isLethal:boolean;damage:number}
-export interface GameEvent extends Vec2 { type: GameEventType; kind?: EnemyKind; weapon?: WeaponId; value?: number; angle?: number; silenced?: boolean; sourceId?:number;targetId?:number;shotId?:number;hit?:Readonly<HitResult>;state?:EnemyState }
+export interface GameEvent extends Vec2 { type: GameEventType; kind?: EnemyKind; weapon?: WeaponId; value?: number; angle?: number; silenced?: boolean; sourceId?:number;targetId?:number;shotId?:number;hit?:Readonly<HitResult>;state?:EnemyState;damageType?:DamageType }
 export interface AudioLevels { music: number; effects: number; ambience: number; isMuted: boolean }

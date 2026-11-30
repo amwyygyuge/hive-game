@@ -11,6 +11,9 @@ const BURSTING: readonly EnemyKind[] = ['aphid', 'parasite', 'cocoon', 'jellyfis
 const COIN_LADDER_SECONDS = 0.35;
 const PICKUP_MATCH_RANGE = 2;
 const ENEMY_RANGE: Partial<Record<EnemyKind, number>> = { moth: 2, spider: 5, mantis: 7, queen: 30, worm: 45, slug: 30, ghoul: 26, cocoon: 11, mimic: 14, corpseSpider: 12 };
+const HURT_RANGE = 18;
+const DOT_HURT_RANGE = 10;
+const DOT_HURT_GAIN = 0.22;
 
 export class EventSounds {
   private previousPickups: readonly PickupView[] = [];
@@ -124,7 +127,9 @@ export class EventSounds {
     this.options.player.play({ id, gain: 0.65, rate: id === 'coin' ? semitones(this.coinChain * 0.65) : 1, priority: 3 });
   }
   private hurt(event: GameEvent): void {
-    this.options.player.play({ id: 'hurt', gain: 0.6 + unit((event.value ?? 8) / 35) * 0.35, priority: 5 });
+    const isDot = event.damageType === 'acid' || event.damageType === 'fire';
+    this.options.player.play({ id: 'hurt', position: event, range: isDot ? DOT_HURT_RANGE : HURT_RANGE, gain: isDot ? DOT_HURT_GAIN : 0.6 + unit((event.value ?? 8) / 35) * 0.35, priority: 5 });
+    if (isDot || event.damageType === 'explosion') return;
     this.options.effects.trigger({ type: 'hurt', now: this.options.now() });
     this.options.player.play({ id: 'tinnitus', gain: 0.5, priority: 2 });
   }

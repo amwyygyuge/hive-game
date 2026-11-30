@@ -4,7 +4,7 @@ import type { Enemy } from './entities';
 import { RULES } from './config';
 import { distance, retain } from './math';
 
-const PROP = { barrelHp: 24, crateHp: 18, electricHp: 40, doorHp: 220, useRange: 2.4, gold: 100 } as const;
+const PROP = { barrelHp: 24, crateHp: 18, electricHp: 40, doorHp: 220, gold: 100 } as const;
 const HAZARD = { poolRadius: 2.2, flameRadius: 3, fireScale: 0.5, waterDuration: Infinity, hitInterval: 0.5 } as const;
 const BARRELS: Vec2[] = [{x:-5,z:8},{x:5,z:2},{x:-23,z:4},{x:25,z:10},{x:-23,z:-12},{x:23,z:-19},{x:8,z:-31}];
 const CRATES: Vec2[] = [{x:-8,z:28},{x:-30,z:11},{x:31,z:11},{x:-33,z:-18},{x:33,z:-18},{x:9,z:-20}];
@@ -51,7 +51,7 @@ export class Environment {
   private damagePool(hazard:HazardView): void {
     if (hazard.kind!=='acid'&&hazard.kind!=='fire') return;
     const damage=(hazard.kind==='acid'?RULES.acidDamage:RULES.fireDamage)*HAZARD.hitInterval;
-    if (distance(hazard,this.run.player)<hazard.radius) this.run.combat.damage.hurtPlayer({amount:damage,from:hazard});
+    if (distance(hazard,this.run.player)<hazard.radius) this.run.combat.damage.hurtPlayer({amount:damage,from:hazard,damageType:hazard.kind});
     if (hazard.kind!=='fire') return;
     for (const enemy of this.run.enemies) {
       if (!enemy.isDead&&distance(hazard,enemy)<hazard.radius) this.run.combat.damage.hit({enemy,amount:damage,point:hazard,ignoresArmor:true});
@@ -79,7 +79,7 @@ export class Environment {
     for (const enemy of targets) {
       if (!enemy.isDead&&distance(enemy,args)<=args.radius+enemy.radius&&this.run.world.visible(args,enemy)) this.run.combat.damage.hit({enemy,amount:args.enemy,point:args,ignoresArmor:true,attack});
     }
-    if (distance(this.run.player,args)<=args.radius&&this.run.world.visible(args,this.run.player)) this.run.combat.damage.hurtPlayer({amount:args.player,from:args});
+    if (distance(this.run.player,args)<=args.radius&&this.run.world.visible(args,this.run.player)) this.run.combat.damage.hurtPlayer({amount:args.player,from:args,damageType:'explosion'});
     for (const prop of this.run.props) {
       if (prop.hp>0&&distance(prop,args)<args.radius) this.hitProp(prop,args.enemy);
     }
@@ -88,7 +88,7 @@ export class Environment {
 
   acidExplosion(enemy:Enemy):void {
     this.run.emit({type:'explosion',x:enemy.x,z:enemy.z,kind:'aphid',value:1.8});
-    if (distance(enemy,this.run.player)<1.8) this.run.combat.damage.hurtPlayer({amount:enemy.damage,from:enemy});
+    if (distance(enemy,this.run.player)<1.8) this.run.combat.damage.hurtPlayer({amount:enemy.damage,from:enemy,damageType:'explosion'});
     this.addHazard({x:enemy.x,z:enemy.z,kind:'acid',radius:HAZARD.poolRadius,remaining:RULES.acidDuration});
   }
 
@@ -121,8 +121,8 @@ export class Environment {
     return this.run.hazards.some(h=>(h.kind==='water'||h.kind==='slime')&&distance(h,point)<h.radius);
   }
 
-  interactDoor():boolean {
-    const door=this.run.props.find(prop=>prop.kind==='door'&&prop.hp>0&&distance(prop,this.run.player)<PROP.useRange);
+  interactDoor(target?:PropView):boolean {
+    const door=target??this.run.props.find(prop=>prop.kind==='door'&&prop.hp>0&&distance(prop,this.run.player)<=RULES.doorRange);
     if (!door) return false;
     const isOccupied=this.run.enemies.some(enemy=>!enemy.isDead&&Math.abs(enemy.z-door.z)<enemy.radius+RULES.doorDepth&&Math.abs(enemy.x-door.x)<RULES.doorWidth/2);
     if (!door.isActive&&isOccupied) {this.run.message('门框内有虫群，无法关闭。');return true;}

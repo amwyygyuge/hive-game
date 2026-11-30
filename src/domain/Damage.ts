@@ -1,6 +1,6 @@
 import type { Enemy } from './entities';
 import type { Run } from './Run';
-import type { AttackIdentity, HitPart, HitResult, Vec2 } from '../contracts';
+import type { AttackIdentity, DamageType, HitPart, HitResult, Vec2 } from '../contracts';
 import { ENEMY_SPECS, RULES } from './config';
 import { angleDelta, angleTo, direction, distance } from './math';
 
@@ -100,12 +100,12 @@ export class Damage {
     if (this.run.random.next() < RULES.ammoChance) this.run.progression.drop({x:enemy.x,z:enemy.z,kind:'ammo',value:1});
   }
 
-  hurtPlayer(args: { amount: number; from: Vec2; ignoresGrace?: boolean }): void {
+  hurtPlayer(args: { amount: number; from: Vec2; ignoresGrace?: boolean; damageType?: DamageType }): void {
     const p = this.run.player;
     if (this.run.snapshot.phase !== 'playing' || (!args.ignoresGrace && p.invulnerable > 0)) return;
     p.hp = Math.max(0, p.hp - args.amount);
     p.invulnerable = args.ignoresGrace ? p.invulnerable : RULES.hitGrace;
-    if (!args.ignoresGrace) this.run.emit({type:'hurt',x:args.from.x,z:args.from.z,value:args.amount});
+    if (!args.ignoresGrace) this.run.emit({type:'hurt',x:args.from.x,z:args.from.z,value:args.amount,damageType:args.damageType});
     if (p.hp > 0) return;
     this.run.snapshot.phase = 'lost';
     this.run.snapshot.isShopOpen = false;
@@ -115,7 +115,7 @@ export class Damage {
   contact(enemy: Enemy, reach = enemy.radius + RULES.playerRadius): void {
     if (distance(enemy, this.run.player) > reach || enemy.cooldown > 0 || !this.run.world.visible(enemy,this.run.player)) return;
     this.run.emit({type:'enemyAttack',x:enemy.x,z:enemy.z,kind:enemy.kind,sourceId:enemy.id,targetId:0,state:enemy.state});
-    this.hurtPlayer({amount:enemy.damage,from:enemy});
+    this.hurtPlayer({amount:enemy.damage,from:enemy,damageType:'contact'});
     enemy.cooldown = 1;
   }
 }

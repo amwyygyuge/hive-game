@@ -1,12 +1,23 @@
-import type { AudioLevels, GameAction, GameSnapshot, UpgradeId, WeaponId } from '../contracts';
+import type { AudioLevels, GameAction, GameEvent, GameSnapshot, InteractionKind, UpgradeId, WeaponId } from '../contracts';
 import { RULES, SHOP_ITEMS, UPGRADES, WEAPONS } from '../domain/config';
 import { TacticalMap } from './TacticalMap';
+import { DamageIndicator } from './DamageIndicator';
 import { formatTime, percent, renderIntro, renderPause, renderResult, renderShop, renderUpgrade } from './templates';
 import { DEFAULT_BINDINGS, type KeyBindings } from '../app/Preferences';
 
 const HUD_INTERVAL = 0.1;
+const NO_EVENTS: readonly GameEvent[] = [];
 const ADRENALINE_MAX = RULES.adrenalineKills;
-const INTERACTION_RANGE = 3;
+const PARASITE_HINT = '寄生中！按空格冲刺甩掉寄生虫';
+const GATE_HINTS = { locked: '[E] 安装六块电池，开启大门', opening: '守住大门 · 开门倒计时中', open: '大门已开 · 向南穿过出口' } as const;
+type HintResolver = (snapshot: GameSnapshot) => string;
+const INTERACTION_HINTS: Record<InteractionKind, HintResolver> = {
+  execute: () => '[F] 处决 · 回血 + 弹药',
+  battery: () => '[E] 拔出电池',
+  shop: () => '[E] 补给终端 · 这里并不安全',
+  gate: (snapshot) => snapshot.batteriesCollected < RULES.batteries ? `大门需要 ${RULES.batteries} 块电池` : GATE_HINTS[snapshot.gatePhase],
+  door: (snapshot) => snapshot.props.find((prop) => prop.id === snapshot.interaction?.id)?.isActive ? '[E] 打开防火门' : '[E] 关闭防火门',
+};
 const HEALTH_WARNING = 0.3;
 const DEFAULT_LEVELS: AudioLevels = { music: 0.5, effects: 0.7, ambience: 0.45, isMuted: false };
 const WEAPON_IDS: Readonly<Record<string, boolean>> = Object.fromEntries(Object.keys(WEAPONS).map(id => [id, true]));
@@ -28,6 +39,7 @@ export class GameHud {
   private readonly overlay: HTMLElement;
   private readonly hud: HTMLElement;
   private readonly map: TacticalMap;
+  private readonly damage: DamageIndicator;
   private readonly elements: Record<string, HTMLElement>;
   private readonly lifecycle = new AbortController();
   private readonly levels: AudioLevels = { ...DEFAULT_LEVELS };
@@ -44,6 +56,7 @@ export class GameHud {
     this.overlay = requireElement(root, '#overlay');
     this.hud = requireElement(root, '#hud');
     this.map = new TacticalMap(requireElement<HTMLCanvasElement>(root, '#tactical-map'));
+    this.damage = new DamageIndicator(this.hud);
     this.elements = Object.fromEntries(Array.from(root.querySelectorAll<HTMLElement>('[data-hud]')).map((element) => [element.dataset.hud ?? '', element]));
     const options = { signal: this.lifecycle.signal };
     root.addEventListener('click', this.click, options);
@@ -79,9 +92,10 @@ export class GameHud {
 
   toggleMap(): void { this.map.toggle(); }
 
-  update(snapshot: GameSnapshot, dt: number): void {
+  update(snapshot: GameSnapshot, frame: { dt: number; events?: readonly GameEvent[] }): void {
     this.updateOverlay(snapshot);
-    this.elapsed += dt;
+    this.damage.update(snapshot.player, frame.events ?? NO_EVENTS, frame.dt);
+    this.elapsed += frame.dt;
     if (this.elapsed < HUD_INTERVAL) return;
     this.elapsed = 0;
     this.updateVitals(snapshot);
@@ -91,7 +105,7 @@ export class GameHud {
     this.map.draw(snapshot);
   }
 
-  dispose(): void { this.lifecycle.abort(); }
+  dispose(): void { this.lifecycle.abort(); this.damage.dispose(); }
 
   private renderShell(): string {
     return `<div id="viewport" tabindex="0" aria-label="游戏场景：WASD 移动，鼠标瞄准射击"></div>
@@ -219,16 +233,9 @@ export class GameHud {
   }
 
   private getInteractionHint(snapshot: GameSnapshot): string {
-    const player = snapshot.player;
-    const isNear = (point: { x: number; z: number }): boolean => Math.hypot(point.x - player.x, point.z - player.z) < INTERACTION_RANGE;
-    switch (true) {
-      case snapshot.enemies.some((enemy) => !enemy.isDead && enemy.isExecutable && isNear(enemy)): return '[F] 靠近处决 · 回血 + 弹药';
-      case snapshot.batteries.some((battery) => !battery.isCollected && battery.isAvailable && isNear(battery)): return '[E] 拔出电池';
-      case isNear(snapshot.world.shop): return '[E] 补给终端 · 这里并不安全';
-      case isNear(snapshot.world.gate): return snapshot.batteriesCollected === 6 ? '[E] 安装电池 / 穿过大门撤离' : '大门需要 6 块电池';
-      case snapshot.props.some((prop) => prop.kind === 'door' && prop.hp > 0 && isNear(prop)): return '[E] 开关防火门';
-      default: return player.isParasitized ? '寄生中！按空格冲刺甩掉寄生虫' : '';
-    }
+    const target = snapshot.interaction;
+    if (target) return INTERACTION_HINTS[target.kind](snapshot);
+    return snapshot.player.isParasitized ? PARASITE_HINT : '';
   }
 
   private updateShop(snapshot: GameSnapshot): void {

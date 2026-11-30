@@ -26,6 +26,7 @@ export class Run {
     this.random=new Random(seed);
     this.snapshot={phase:'ready',elapsed:0,seed,runId:0,time:{tick:0,worldElapsed:0,worldScale:1,playerDelta:0,worldDelta:0},player:this.player,enemies:this.enemies,projectiles:this.projectiles,pickups:this.pickups,batteries:this.batteries,hazards:this.hazards,props:this.props,batteriesCollected:0,gatePhase:'locked',gateRemaining:0,upgradeOptions:[],isShopOpen:false,message:'集齐六块电池，返回南部大门。',regionName:'南部补给站',world:this.world.layout};
     this.snapshot.runId=this.nextId();
+    this.snapshot.interaction=null;
     this.combat=new Combat(this);this.creatures=new Enemies(this);this.environment=new Environment(this);
     this.progression=new Progression(this);this.objectives=new Objectives(this);this.director=new Director(this);
     this.controller=new PlayerController(this);this.environment.populate();this.director.populate();this.objectives.populate();
@@ -43,8 +44,14 @@ export class Run {
     this.controller.step(dt,input);this.creatures.step(worldDt);
     this.combat.step(worldDt);this.environment.step(worldDt);
     this.progression.pickups(worldDt);this.director.step(worldDt);this.objectives.step(dt);this.progression.step(dt);
+    this.updateInteraction();
     this.snapshot.regionName=this.world.region(this.player).name;
     if(this.messageTime===0) this.snapshot.message='';
+  }
+  private updateInteraction():void {
+    const executable=this.combat.executableTarget();
+    if(executable) { this.snapshot.interaction={kind:'execute',x:executable.x,z:executable.z,id:executable.id};return; }
+    this.snapshot.interaction=this.objectives.queryInteraction();
   }
   private capturePoses():void {
     Object.assign(this.player.previous,{x:this.player.x,z:this.player.z,angle:this.player.angle});

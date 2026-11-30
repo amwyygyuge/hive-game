@@ -1,4 +1,4 @@
-import type { BatteryView, Vec2 } from '../contracts';
+import type { BatteryView, InteractionTarget, Vec2 } from '../contracts';
 import type { Run } from './Run';
 import { RULES } from './config';
 import { distance } from './math';
@@ -58,16 +58,44 @@ export class Objectives {
     }
   }
 
-  interact():void {
-    const p=this.run.player;
-    if(this.run.creatures.revealMimic()) return;
-    const battery=this.run.batteries.find(item=>!item.isCollected&&item.isAvailable&&distance(item,p)<=RULES.interactionRange);
-    if(battery) {this.collect(battery);return;}
-    if(distance(p,this.run.world.layout.shop)<=RULES.shopRange) {
-      this.run.snapshot.isShopOpen=!this.run.snapshot.isShopOpen;this.run.shopDismissed=!this.run.snapshot.isShopOpen;return;
+  queryInteraction(): InteractionTarget | null {
+    const p = this.run.player;
+    const battery = this.run.batteries.find(item => !item.isCollected && item.isAvailable && distance(item, p) <= RULES.interactionRange);
+    if (battery) return { kind: 'battery', x: battery.x, z: battery.z, id: battery.id };
+    const shop = this.run.world.layout.shop;
+    if (distance(p, shop) <= RULES.shopRange) return { kind: 'shop', x: shop.x, z: shop.z };
+    const gate = this.run.world.layout.gate;
+    if (distance(p, gate) <= RULES.shopRange) return { kind: 'gate', x: gate.x, z: gate.z };
+    const door = this.run.props.find(item => item.kind === 'door' && item.hp > 0 && distance(item, p) <= RULES.doorRange);
+    if (door) return { kind: 'door', x: door.x, z: door.z, id: door.id };
+    return null;
+  }
+
+  interact(): void {
+    if (this.run.creatures.revealMimic()) return;
+    const target = this.queryInteraction();
+    if (!target) return;
+    switch (target.kind) {
+      case 'battery': {
+        const battery = this.run.batteries.find(item => item.id === target.id);
+        if (battery) this.collect(battery);
+        return;
+      }
+      case 'shop':
+        this.run.snapshot.isShopOpen = !this.run.snapshot.isShopOpen;
+        this.run.shopDismissed = !this.run.snapshot.isShopOpen;
+        return;
+      case 'gate':
+        this.install();
+        return;
+      case 'door': {
+        const door = this.run.props.find(item => item.id === target.id);
+        if (door) this.run.environment.interactDoor(door);
+        return;
+      }
+      default:
+        return;
     }
-    if(distance(p,this.run.world.layout.gate)<=RULES.shopRange) {this.install();return;}
-    this.run.environment.interactDoor();
   }
 
   private collect(battery:BatteryView):void {

@@ -74,6 +74,21 @@ test('execution heals, returns ammo, grants invulnerability, rewards only once',
   const kills=run.player.kills;run.combat.execute();assert.equal(run.player.kills,kills);
 });
 
+test('interaction hints use the action range, not a wider HUD probe',()=>{
+  const run=createRun(),battery=run.batteries.find(item=>item.isAvailable)!;
+  run.player.x=battery.x;run.player.z=battery.z+RULES.interactionRange-0.1;
+  assert.equal(run.objectives.queryInteraction()?.kind,'battery');
+  run.player.z=battery.z+RULES.interactionRange+0.1;
+  assert.notEqual(run.objectives.queryInteraction()?.kind,'battery');
+});
+
+test('hurt events preserve source direction and damage type',()=>{
+  const source={id:0,events:[] as GameEvent[]},run=new Run(123,source);run.snapshot.phase='playing';
+  run.combat.damage.hurtPlayer({amount:9,from:{x:3,z:4},damageType:'projectile'});
+  const event=source.events.find(item=>item.type==='hurt')!;
+  assert.equal(event.x,3);assert.equal(event.z,4);assert.equal(event.damageType,'projectile');
+});
+
 test('closed gate and walls prevent dashing through geometry',()=>{
   const run=createRun();run.player.x=0;run.player.z=33;
   run.controller.step(STEP,{...INPUT,moveZ:1,dash:true});

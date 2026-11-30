@@ -275,6 +275,11 @@ export class ProceduralTextures {
     sky.addColorStop(1, '#050708');
     context.fillStyle = sky;
     context.fillRect(0, 0, ENVIRONMENT_SIZE.width, ENVIRONMENT_SIZE.height);
+    // Overhead strips: PMREM keeps these low-frequency, but metal now gets a directional highlight instead of a dome.
+    context.fillStyle = 'rgba(205,222,228,0.20)';
+    context.fillRect(0, ENVIRONMENT_SIZE.height * 0.12, ENVIRONMENT_SIZE.width, ENVIRONMENT_SIZE.height * 0.018);
+    context.fillStyle = 'rgba(255,206,150,0.11)';
+    context.fillRect(0, ENVIRONMENT_SIZE.height * 0.36, ENVIRONMENT_SIZE.width, ENVIRONMENT_SIZE.height * 0.012);
     for (const [x, y, radius, color] of [[0.24, 0.55, 0.16, 'rgba(255,214,160,.5)'], [0.71, 0.5, 0.11, 'rgba(150,220,225,.35)']] as const) {
       const glow = context.createRadialGradient(x * ENVIRONMENT_SIZE.width, y * ENVIRONMENT_SIZE.height, 0, x * ENVIRONMENT_SIZE.width, y * ENVIRONMENT_SIZE.height, radius * ENVIRONMENT_SIZE.width);
       glow.addColorStop(0, color);

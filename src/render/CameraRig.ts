@@ -4,11 +4,16 @@ import { damp, RENDER } from './config';
 
 const PITCH = Math.PI / 180 * 55;
 const AIM_PLANE_HEIGHT = 0.45;
+// Fraction of the player→aim offset the view leads by; the lead itself eases so flicks do not snap the frame.
+// Preserves the shipped lead magnitude (~2% of the aim offset) while making it frame-rate independent.
+const LEAD_FRACTION = 0.02;
+const LEAD_SPEED = 6;
 
 /** Oblique cinematic top-down follow camera: orthographic, fixed ~55° pitch, smoothed lead toward the aim point. */
 export class CameraRig {
   readonly camera = new OrthographicCamera();
   private readonly target = new Vector3();
+  private readonly lead = { x: 0, z: 0 };
   private readonly raycaster = new Raycaster();
   private readonly ndc = new Vector2();
   private aspect = 1;
@@ -32,8 +37,10 @@ export class CameraRig {
   }
 
   update(options: { player: Vec2; aim: Vec2; dt: number }): void {
-    const leadX = damp(0, { target: (options.aim.x - options.player.x) * 0.18, speed: 6, dt: options.dt });
-    const leadZ = damp(0, { target: (options.aim.z - options.player.z) * 0.18, speed: 6, dt: options.dt });
+    this.lead.x = damp(this.lead.x, { target: (options.aim.x - options.player.x) * LEAD_FRACTION, speed: LEAD_SPEED, dt: options.dt });
+    this.lead.z = damp(this.lead.z, { target: (options.aim.z - options.player.z) * LEAD_FRACTION, speed: LEAD_SPEED, dt: options.dt });
+    const leadX = this.lead.x;
+    const leadZ = this.lead.z;
     this.target.set(
       damp(this.target.x, { target: options.player.x + leadX, speed: RENDER.cameraFollow, dt: options.dt }),
       0,

@@ -25,7 +25,7 @@ export const RENDER = {
   flashlightIntensity: 44, flashlightAngle: 0.5, flashlightDecay: 1.15, environmentIntensity: 0.32,
   bloom: { threshold: 1, strength: 0.35, radius: 0.45 }, particlePixels: 9,
   volumetric: { scale: 0.5, strength: 0.1, density: 0.45, heightFalloff: 0.28, noiseScale: 0.06, maxDistance: 36, ambientStrength: 0.18, depthTolerance: 0.0015 },
-  grade: { saturation: 1.12, vignette: 0.45, grain: 0.028, shadowTint: [0.004, 0.012, 0.026] },
+  grade: { saturation: 1.12, contrast: 0.12, aberration: 0.0012, vignette: 0.45, grain: 0.028, shadowTint: [0.004, 0.012, 0.026], highlightTint: [0.012, 0.006, -0.002] },
   ambient: [0.62, 0.53, 0.44, 0.22, 0.16, 0.085, 0.065],
   fill: [1.0, 0.8, 0.65, 0.28, 0.2, 0.065, 0.055],
   fogDensity: 0.026, background: 0x071013, corpseLimit: 96,

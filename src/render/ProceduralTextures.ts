@@ -141,6 +141,28 @@ export class ProceduralTextures {
         for (const corner of [[14, 14], [TILE_GRID - 18, 14], [14, TILE_GRID - 18], [TILE_GRID - 18, TILE_GRID - 18]]) {
           context.fillRect(x + corner[0], y + corner[1], 4, 4);
         }
+        // Per-tile wear breaks the stamped look without adding a second tiling layer.
+        const wear = this.random();
+        context.fillStyle = wear > 0.55 ? 'rgba(198,212,214,0.03)' : 'rgba(4,10,12,0.05)';
+        context.fillRect(x + 6, y + 6, TILE_GRID - 12, TILE_GRID - 12);
+        if (wear > 0.84) {
+          context.strokeStyle = 'rgba(8,14,16,0.32)';
+          context.lineWidth = 1.2;
+          context.beginPath();
+          const startX = x + 18 + this.random() * (TILE_GRID - 36);
+          context.moveTo(startX, y + 18);
+          context.lineTo(startX + (this.random() - 0.5) * 26, y + TILE_GRID - 18);
+          context.stroke();
+        }
+        if (wear < 0.1) {
+          const stainX = x + TILE_GRID * (0.3 + this.random() * 0.4);
+          const stainZ = y + TILE_GRID * (0.3 + this.random() * 0.4);
+          const stain = context.createRadialGradient(stainX, stainZ, 0, stainX, stainZ, TILE_GRID * 0.28);
+          stain.addColorStop(0, 'rgba(10,16,18,0.22)');
+          stain.addColorStop(1, 'rgba(10,16,18,0)');
+          context.fillStyle = stain;
+          context.fillRect(x, y, TILE_GRID, TILE_GRID);
+        }
       }
     }
     for (const _index of Array.from({ length: 50 }, (_, value) => value)) {
@@ -174,6 +196,27 @@ export class ProceduralTextures {
       context.lineTo(index * step - step * 0.08, skirt + 28);
       context.lineTo(index * step - step * 0.56, skirt + 28);
       context.fill();
+    }
+    // Direction-agnostic grime: the wall shader samples this texture triplanar, so streaks would bend per face.
+    for (const _stain of Array.from({ length: 16 }, (_, value) => value)) {
+      const stainX = this.random() * TEXTURE_SIZE;
+      const stainY = this.random() * TEXTURE_SIZE;
+      const radius = 20 + this.random() * 64;
+      const grime = context.createRadialGradient(stainX, stainY, 0, stainX, stainY, radius);
+      grime.addColorStop(0, 'rgba(10,16,18,0.17)');
+      grime.addColorStop(1, 'rgba(10,16,18,0)');
+      context.fillStyle = grime;
+      context.fillRect(stainX - radius, stainY - radius, radius * 2, radius * 2);
+    }
+    for (const _scuff of Array.from({ length: 10 }, (_, value) => value)) {
+      const scuffX = this.random() * TEXTURE_SIZE;
+      const scuffY = this.random() * TEXTURE_SIZE;
+      context.strokeStyle = 'rgba(168,178,176,0.09)';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(scuffX, scuffY);
+      context.lineTo(scuffX + (this.random() - 0.5) * 46, scuffY + (this.random() - 0.5) * 46);
+      context.stroke();
     }
     context.strokeStyle = '#202c32';
     context.lineWidth = 6;

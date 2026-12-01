@@ -1,4 +1,5 @@
 import type { GameEvent, GameSnapshot } from '../contracts';
+import { bossPhase } from '../domain/BossPhases';
 import { AudioGraph, SmoothParam } from './AudioGraph';
 import { SoundBank } from './SoundBank';
 import { MUSIC_SECONDS, STEMS, type MusicState, type StemId } from './types';
@@ -22,6 +23,19 @@ const MIX: Record<MusicState, Partial<Record<StemId, number>>> = {
   frenzy: { drone: 0.35, pulse: 0.8, metal: 0.75, rhythm: 0.9, bio: 0.7, frenzy: 0.9 },
   dead: {}, won: { warm: 0.9 },
 };
+// Boss phases add pressure on top of each boss theme instead of replacing it with the generic frenzy cue.
+const BOSS_PRESSURE: Readonly<Record<number, Partial<Record<StemId, number>>>> = {
+  1: {},
+  2: { rhythm: 0.15, bio: 0.15 },
+  3: { rhythm: 0.2, bio: 0.25, frenzy: 0.55 },
+};
+
+/** Stem boosts for the nearest boss matching the current boss music state. */
+export function bossMusicPressure(snapshot:GameSnapshot,state:MusicState):Partial<Record<StemId,number>> {
+  if (state !== 'worm' && state !== 'slug') return BOSS_PRESSURE[1];
+  const boss = snapshot.enemies.find((enemy) => !enemy.isDead && enemy.kind === state && Math.hypot(enemy.x - snapshot.player.x, enemy.z - snapshot.player.z) < BOSS_RANGE);
+  return boss ? BOSS_PRESSURE[bossPhase(boss.hp, boss.maxHp)] : BOSS_PRESSURE[1];
+}
 interface Stem { source: AudioBufferSourceNode; gain: GainNode; control: SmoothParam; rate: SmoothParam; target: number }
 
 export class MusicScore {
@@ -94,8 +108,9 @@ export class MusicMixer {
     const finalSilence = options.snapshot.gatePhase === 'opening' && options.snapshot.gateRemaining <= 1;
     const depth = options.state === 'deep' ? Math.max(0.4, 1 - (options.snapshot.batteriesCollected - 3) * 0.15) : 1;
     const tightening = options.state === 'frenzy' ? 0.65 + 0.35 * unit(1 - options.snapshot.gateRemaining / 30) : 1;
+    const pressure = bossMusicPressure(options.snapshot, options.state);
     this.stems.forEach((stem, id) => {
-      const target = (MIX[options.state][id] ?? 0) * depth * winFade * tightening * (finalSilence ? 0 : 1);
+      const target = ((MIX[options.state][id] ?? 0) + (pressure[id] ?? 0)) * depth * winFade * tightening * (finalSilence ? 0 : 1);
       stem.target = target;
       const seconds = finalSilence ? 0.05 : options.state === 'dead' ? END_FADE.dead : options.state === 'won' ? 0.5 : MIX_SECONDS;
       stem.control.to({ value: target, now, seconds });

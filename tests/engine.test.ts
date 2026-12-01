@@ -17,6 +17,7 @@ import type { GameEvent, HitResult, InputFrame } from '../src/contracts';
 import { boxHit } from '../src/domain/math';
 import { EventSounds } from '../src/audio/EventSounds';
 import { GlobalEffects } from '../src/audio/AudioGraph';
+import { bossMusicPressure } from '../src/audio/MusicScore';
 
 const INPUT:InputFrame={moveX:0,moveZ:0,aim:{x:0,z:-10},isFiring:false,dash:false,reload:false,interact:false,execute:false,adrenaline:false};
 function runFixture():Run {const run=new Run(123,{id:0,events:[]});run.snapshot.phase='playing';return run;}
@@ -224,4 +225,13 @@ test('level-up event plays a dedicated confirmation sound',()=>{
   const {played,sounds}=soundSpy();
   sounds.consume(new GameSession().getSnapshot(),[{type:'levelUp',x:0,z:0,value:2}]);
   assert.deepEqual(played,['levelUp']);
+});
+
+test('boss music pressure rises with health phase',()=>{
+  const run=runFixture();run.enemies.length=0;run.spatial.clear();run.player.x=0;run.player.z=6;
+  const boss=run.creatures.spawn({kind:'worm',x:4,z:6})!;
+  boss.hp=boss.maxHp;assert.deepEqual(bossMusicPressure(run.snapshot,'worm'),{});
+  boss.hp=Math.floor(boss.maxHp*0.5);const phase2=bossMusicPressure(run.snapshot,'worm');
+  assert.ok((phase2.rhythm??0)>0);assert.equal(phase2.frenzy,undefined);
+  boss.hp=Math.floor(boss.maxHp*0.2);assert.ok((bossMusicPressure(run.snapshot,'worm').frenzy??0)>0);
 });

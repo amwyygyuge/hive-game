@@ -1,7 +1,7 @@
 import type { GameEvent, Vec2, WeaponId } from '../contracts';
 import { WEAPON_KICK } from '../domain/WeaponGeometry';
 
-const FEEDBACK={radius:15,shakeDecay:7,maxShake:0.3,stopCooldown:0.12,killStop:0.035,executionStop:0.065,maxStop:0.065} as const;
+const FEEDBACK={radius:15,shakeDecay:7,maxShake:0.3,stopCooldown:0.12,killStop:0.035,executionStop:0.065,bossStop:0.05,maxStop:0.065} as const;
 
 /** Presentation only: never pauses the session, inputs or real-time gate countdown. */
 export class WeaponFeedback {
@@ -28,6 +28,7 @@ export class WeaponFeedback {
       case 'execute':this.addShake(0.2*proximity);this.stop(FEEDBACK.executionStop,proximity);break;
       case 'explosion':this.addShake(0.3*proximity);break;
       case 'hurt':this.addShake(0.15);break;
+      case 'bossPhase':this.addShake(0.18*proximity);this.stop(FEEDBACK.bossStop,proximity);break;
       default:break;
     }
   }

@@ -240,6 +240,10 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .boss-hud .meter { height: 4px; }
 .boss-hud .meter i { background: #d56d61; }
 
+.boss-hud[data-phase="2"] .meter i { background: #e4c18b; }
+.boss-hud[data-phase="3"] .meter i { background: #ff8b72; }
+.boss-hud.is-phase-shift { animation: boss-phase-shift .55s ease-out; }
+@keyframes boss-phase-shift { 0% { box-shadow: 0 0 0 transparent; } 35% { box-shadow: 0 0 22px #e05a4a99; } 100% { box-shadow: 0 0 0 transparent; } }
 .hit-marker {position:absolute;left:-10px;top:-12px;z-index:6;font:26px monospace;color:#eff1d9;pointer-events:none;text-shadow:0 1px 4px #000;}
 .hit-marker[data-kind="armor"] {color:#91a5b0;}
 .hit-marker[data-kind="critical"],.world-impact.critical {color:#ffd98d;}

@@ -263,6 +263,9 @@ stateDiagram-v2
 - 油桶剩余 HP 低于 50% 时由 `SceneObjects` 做轻微缩放脉冲，提示下一轮伤害可能引爆；这是纯表现，不改变爆炸规则。
 - 升级、结算和商店面板共用 `modal-enter` 入场动画；`prefers-reduced-motion` 下与就绪脉冲一起关闭。
 - `levelUp` 事件在升级瞬间播放独立 `levelUp` 上行铃音，与选完强化后的 `upgrade` 确认音分开；两者不得共用同一听感。
+- Boss HUD 用 `data-phase` 切换血条颜色；阶段变化时加一次 `is-phase-shift` 边框脉冲，和 `bossPhase` 事件同帧但不重复消费事件。
+- `bossPhase` 也进入 `WeaponFeedback`：近距离阶段转场给短震屏和一次限幅停顿，`prefers-reduced-motion` 或远距离时降级。
+- `MusicMixer` 按当前 Boss 的阶段在原主题上叠加 `rhythm / bio`，第三阶段额外引入 `frenzy` stem；不替换沙虫 / 蛞蝓主题。
 
 ## 10. 正式音频替换示例
 

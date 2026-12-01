@@ -58,6 +58,7 @@ export class GameHud {
   private elapsed = 0;
   private isLoaded = false;
   private displayedBatteries = -1;
+  private displayedBossPhase = 0;
   private keyHints:Record<string,string>={};
   private previousRunId = -1;
   private previousDash = 0;
@@ -322,13 +323,17 @@ export class GameHud {
 
   private updateBoss(snapshot:GameSnapshot):void {
     const boss=snapshot.enemies.find(enemy=>!enemy.isDead&&isBossKind(enemy.kind)&&Math.hypot(enemy.x-snapshot.player.x,enemy.z-snapshot.player.z)<BOSS_HUD_RANGE);
-    this.elements.boss.hidden=!boss;
-    if(!boss) return;
+    if(!boss) {this.elements.boss.hidden=true;this.displayedBossPhase=0;return;}
+    this.elements.boss.hidden=false;
     this.elements['boss-name'].textContent=BOSS_PHASE_EVENTS[boss.kind]??'首领';
     const states:Record<string,string>={underground:'潜伏 · 等待震动预警',warning:'地面隆起 · 立即离开标记',exposed:'出土窗口 · 现在开火'};
     const stateText=boss.kind==='worm'?(states[boss.state]??'锁定目标'):'黏液减速 · 不受硬直影响';
-    this.elements['boss-state'].textContent=`阶段 ${bossPhase(boss.hp,boss.maxHp)}/3 · ${stateText}`;
+    const phase=bossPhase(boss.hp,boss.maxHp);
+    this.elements.boss.dataset.phase=String(phase);
+    this.elements['boss-state'].textContent=`阶段 ${phase}/3 · ${stateText}`;
     this.elements['boss-bar'].style.width=percent(boss.hp,boss.maxHp);
+    if(this.displayedBossPhase!==0&&this.displayedBossPhase!==phase) this.pulse(this.elements.boss,'is-phase-shift');
+    this.displayedBossPhase=phase;
   }
 
   private updateBatteryTrack(snapshot: GameSnapshot): void {

@@ -13,6 +13,8 @@ const LAMP_DECAY = 1.6;
 const LAMP_INTENSITY = 30;
 const COOL_COLOR = 0x9abcc1;
 const ALARM_COLOR = 0xd25349;
+// Unthemed zones fall back to COOL_COLOR; at full gain they flatten most of the map into one grey wash.
+const COOL_GAIN = 0.35;
 const DARK_STAGE = 5;
 const DIMMED_STAGE = 3;
 const STEADY_FLICKER = 0.06;
@@ -94,7 +96,10 @@ export class BakedLampLightmap {
     const stepX = this.width / RESOLUTION;
     const stepZ = this.depth / RESOLUTION;
     for (const lamp of lamps) {
-      const color = new Color(ZONE_THEMES[lamp.zone]?.lampColor ?? (lamp.isAlarm ? ALARM_COLOR : COOL_COLOR));
+      const themeColor = ZONE_THEMES[lamp.zone]?.lampColor;
+      const isCoolFallback = themeColor === undefined && !lamp.isAlarm;
+      const color = new Color(themeColor ?? (lamp.isAlarm ? ALARM_COLOR : COOL_COLOR));
+      const gain = lamp.gain * (isCoolFallback ? COOL_GAIN : 1);
       const startX = Math.max(0, Math.floor((lamp.x - LAMP_CUTOFF + this.width / 2) / stepX));
       const endX = Math.min(RESOLUTION - 1, Math.ceil((lamp.x + LAMP_CUTOFF + this.width / 2) / stepX));
       const startZ = Math.max(0, Math.floor((lamp.z - LAMP_CUTOFF + this.depth / 2) / stepZ));
@@ -110,7 +115,7 @@ export class BakedLampLightmap {
           if (!occluders.isClear({ fromX: lamp.x, fromZ: lamp.z, toX: worldX, toZ: worldZ })) continue;
           const window = Math.max(0, 1 - Math.pow(distance / LAMP_CUTOFF, 4));
           const attenuation = window * window / Math.max(Math.pow(distance, LAMP_DECAY), 0.01);
-          const weight = attenuation * (LAMP_HEIGHT / distance) * LAMP_INTENSITY * lamp.gain;
+          const weight = attenuation * (LAMP_HEIGHT / distance) * LAMP_INTENSITY * gain;
           const base = (lamp.zone * texels + z * RESOLUTION + x) * CHANNELS;
           field[base] += color.r * weight;
           field[base + 1] += color.g * weight;

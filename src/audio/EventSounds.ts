@@ -61,6 +61,7 @@ export class EventSounds {
       case 'pickup': this.pickup(event); break;
       case 'battery': this.options.player.play({ id: 'battery', gain: 0.8, priority: 5 }); break;
       case 'gate': this.options.player.play({ id: 'gate', position: event, range: 80, priority: 4 }); break;
+      case 'gateWave': if(event.isElite) this.options.player.play({ id: 'alert.queen', position: event, range: 60, gain: 0.95, priority: 5 }); break;
       case 'power': this.options.player.play({ id: 'power', gain: 0.9, priority: 5 }); break;
       case 'bossPhase': this.options.player.play({ id: `alert.${event.kind ?? 'worm'}`, position: event, range: 40, gain: 1, priority: 5 }); break;
       case 'propHit': this.options.player.play({ id: 'hit.shell', position: event, range: 14, gain: 0.35, priority: 2 }); break;

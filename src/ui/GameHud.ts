@@ -63,6 +63,8 @@ export class GameHud {
   private displayedBossPhase = 0;
   private lastPhase: GameSnapshot['phase'] = 'ready';
   private deathHold = 0;
+  private waveNumber = 0;
+  private isEliteWave = false;
   private keyHints:Record<string,string>={};
   private previousRunId = -1;
   private previousDash = 0;
@@ -143,6 +145,13 @@ export class GameHud {
         case 'levelUp':
           this.banner.show(`适应等级提升 · LV ${event.value ?? 1}`, '选择一项强化', 'level');
           break;
+        case 'gateWave':
+          this.waveNumber=event.value??0;this.isEliteWave=event.isElite===true;
+          if(event.isElite) this.banner.show('精英虫潮正在突破','守住大门 · 优先清理精英','siege');
+          break;
+        case 'gate':
+          this.waveNumber=0;this.isEliteWave=false;
+          break;
         case 'bossPhase':
           this.banner.show(bossPhaseBanner(event.kind ?? 'worm', event.value ?? 1), '保留火力 · 阶段转换', 'boss');
           break;
@@ -166,7 +175,7 @@ export class GameHud {
         <section class="weapon-hud" data-hud="weapon-panel"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><div class="reload-meter" data-hud="reload-meter" hidden><i data-hud="reload-bar"></i></div><small data-hud="reload"></small><span class="wallet" data-hud="coins"></span></section>
         <section class="combo-hud" data-hud="combo" hidden><span data-hud="combo-text"></span><div class="meter combo-meter"><i data-hud="combo-bar"></i></div></section>
         <section class="boss-hud" data-hud="boss" hidden><strong data-hud="boss-name"></strong><span data-hud="boss-state"></span><div class="meter"><i data-hud="boss-bar"></i></div></section>
-        <section class="countdown-hud" data-hud="countdown" hidden><span data-hud="countdown-number">30</span><small>SECONDS TO EXTRACTION</small><div class="meter"><i data-hud="countdown-bar"></i></div></section>
+        <section class="countdown-hud" data-hud="countdown" hidden><span data-hud="countdown-number">30</span><em data-hud="countdown-wave"></em><small>SECONDS TO EXTRACTION</small><div class="meter"><i data-hud="countdown-bar"></i></div></section>
         <p class="interaction-hint" data-hud="hint"></p><p class="game-message" data-hud="message" role="status"></p>
         <footer class="key-strip"><span><kbd>WASD</kbd> 移动</span><span><kbd>R</kbd> 换弹</span><span><kbd>空格</kbd> 冲刺</span><span><kbd>E</kbd> 交互</span><span><kbd>F</kbd> 处决</span><span><kbd>Q</kbd> 慢动作</span><span><kbd>Esc</kbd> 暂停</span></footer>
       </div><div id="overlay"></div>`;
@@ -336,6 +345,7 @@ export class GameHud {
     if (isOpening) {
       this.elements.countdown.dataset.danger = String(snapshot.gateRemaining <= GATE_WARNING);
       this.elements['countdown-number'].textContent = Math.ceil(snapshot.gateRemaining).toString();
+      this.elements['countdown-wave'].textContent=`WAVE ${this.waveNumber+1} · ${this.isEliteWave?'精英':'虫潮'}`;
       this.elements['countdown-bar'].style.width = percent(snapshot.gateRemaining, RULES.gateDuration);
     }
     this.elements.gate.textContent = this.formatHint(snapshot.batteriesCollected === 6 && snapshot.gatePhase === 'locked' ? '六块已齐，返回南侧大门按 E 安装。' : gateText[snapshot.gatePhase]);

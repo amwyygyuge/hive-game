@@ -1,7 +1,7 @@
 const BANNER = { life: 2.4, fade: 0.45 } as const;
-const BANNER_PRIORITY: Record<BannerTone, number> = { level:1, power:2, boss:3 };
+const BANNER_PRIORITY: Record<BannerTone, number> = { level:1, power:2, siege:3, boss:3 };
 
-export type BannerTone = 'power' | 'level' | 'boss';
+export type BannerTone = 'power' | 'level' | 'siege' | 'boss';
 
 interface BannerContent { title:string; detail:string; tone:BannerTone }
 

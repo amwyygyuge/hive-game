@@ -130,7 +130,9 @@ export class Objectives {
     snapshot.gateRemaining = Math.max(0, snapshot.gateRemaining - dt); this.waveTime -= dt;
     if (this.waveTime <= 0) {
       const isElite = !this.hasSpawnedElite && snapshot.gateRemaining <= RULES.waveEliteAt;
-      this.run.director.gateWave({ isElite, sequence: this.waveCount++ });
+      const sequence = this.waveCount++;
+      this.run.director.gateWave({ isElite, sequence });
+      this.run.emit({ type:'gateWave', ...this.run.world.layout.gate, value:sequence, isElite });
       this.hasSpawnedElite = this.hasSpawnedElite || isElite; this.waveTime = RULES.waveInterval;
     }
     if (snapshot.gateRemaining > 0) return;

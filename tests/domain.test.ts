@@ -353,3 +353,13 @@ test('upgrade previews expose current and next stat values',()=>{
   run.player.stacks.damage=1;
   assert.match(upgradePreview('damage',run.player),/13\.2 → 14\.4/);
 });
+
+test('final gate emits wave beats and marks the elite wave',()=>{
+  const events:GameEvent[]=[];const run=new Run(321,{id:0,events});run.snapshot.phase='playing';run.snapshot.batteriesCollected=6;
+  Object.assign(run.player,run.world.layout.gate);run.objectives.interact();
+  run.objectives.step(0.05);
+  const waves=events.filter(event=>event.type==='gateWave');
+  assert.deepEqual(waves.map(event=>event.value),[0]);assert.equal(waves[0]?.isElite,false);
+  run.objectives.step(15);
+  assert.ok(events.some(event=>event.type==='gateWave'&&event.isElite===true));
+});

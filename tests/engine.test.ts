@@ -241,3 +241,11 @@ test('combo break uses the low combo cue',()=>{
   sounds.consume(new GameSession().getSnapshot(),[{type:'comboBreak',x:0,z:0,value:6}]);
   assert.deepEqual(played,['combo']);
 });
+
+test('elite gate waves use the queen alert without spamming normal waves',()=>{
+  const {played,sounds}=soundSpy();const snapshot=new GameSession().getSnapshot();
+  sounds.consume(snapshot,[{type:'gateWave',x:0,z:0,value:0,isElite:false}]);
+  assert.deepEqual(played,[]);
+  sounds.consume(snapshot,[{type:'gateWave',x:0,z:0,value:1,isElite:true}]);
+  assert.deepEqual(played,['alert.queen']);
+});

@@ -40,6 +40,8 @@ button:hover:not(:disabled) { color: #fff; border-color: var(--green); }
 .event-banner.is-level strong { color: var(--green); }
 .event-banner.is-boss { border-color: #e05a4a; }
 .event-banner.is-boss strong { color: #f1a08f; }
+.event-banner.is-siege { border-color: #e4c18b; }
+.event-banner.is-siege strong { color: #e4c18b; }
 .slow-motion #viewport { filter: saturate(.65) contrast(1.07); }
 .brand-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 12; height: 82px; display: flex; align-items: center; gap: 28px; padding: 0 42px; border-bottom: 1px solid var(--line); background: linear-gradient(#071014bc, transparent); }
 .brand-bar a { text-decoration: none; color: var(--ink); font-size: 17px; font-weight: 750; letter-spacing: .12em; }
@@ -250,6 +252,7 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .countdown-hud { position: absolute; top: 155px; left: 50%; z-index: 5; width: 280px; transform: translateX(-50%); padding: 10px 18px 12px; text-align: center; background: #0a1318e6; border-top: 2px solid #e4c18b; }
 .countdown-hud span { display: block; color: #f6e0a9; font: 42px/1 monospace; font-weight: 700; }
 .countdown-hud small { display: block; margin-top: 5px; color: #bda97b; font-size: 9px; letter-spacing: .14em; }
+.countdown-hud em { display: block; margin-top: 6px; color: #d9c18b; font: 10px monospace; font-style: normal; letter-spacing: .14em; }
 .countdown-hud .meter { height: 3px; margin-top: 9px; }
 .countdown-hud .meter i { background: #e4c18b; }
 .countdown-hud[data-danger="true"] { border-color: #e05a4a; }

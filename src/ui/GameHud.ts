@@ -28,6 +28,7 @@ const INTERACTION_HINTS: Record<InteractionKind, HintResolver> = {
 };
 const HEALTH_WARNING = 0.3;
 const DEATH_HOLD = 0.9;
+const GATE_WARNING = 10;
 const LOW_AMMO_RATIO = 0.25;
 const COMBO_WARNING = 0.75;
 const DEFAULT_LEVELS: AudioLevels = { music: 0.5, effects: 0.7, ambience: 0.45, isMuted: false };
@@ -165,6 +166,7 @@ export class GameHud {
         <section class="weapon-hud" data-hud="weapon-panel"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><div class="reload-meter" data-hud="reload-meter" hidden><i data-hud="reload-bar"></i></div><small data-hud="reload"></small><span class="wallet" data-hud="coins"></span></section>
         <section class="combo-hud" data-hud="combo" hidden><span data-hud="combo-text"></span><div class="meter combo-meter"><i data-hud="combo-bar"></i></div></section>
         <section class="boss-hud" data-hud="boss" hidden><strong data-hud="boss-name"></strong><span data-hud="boss-state"></span><div class="meter"><i data-hud="boss-bar"></i></div></section>
+        <section class="countdown-hud" data-hud="countdown" hidden><span data-hud="countdown-number">30</span><small>SECONDS TO EXTRACTION</small><div class="meter"><i data-hud="countdown-bar"></i></div></section>
         <p class="interaction-hint" data-hud="hint"></p><p class="game-message" data-hud="message" role="status"></p>
         <footer class="key-strip"><span><kbd>WASD</kbd> 移动</span><span><kbd>R</kbd> 换弹</span><span><kbd>空格</kbd> 冲刺</span><span><kbd>E</kbd> 交互</span><span><kbd>F</kbd> 处决</span><span><kbd>Q</kbd> 慢动作</span><span><kbd>Esc</kbd> 暂停</span></footer>
       </div><div id="overlay"></div>`;
@@ -329,6 +331,13 @@ export class GameHud {
     this.elements.power.textContent = `${powerStage(snapshot.batteriesCollected).name} · ${snapshot.batteriesCollected} / ${RULES.batteries}`;
     this.elements.objective.textContent = snapshot.gatePhase === 'locked' ? '回收供能电池' : '返回大门 · 准备撤离';
     const gateText = { locked: '拔出电池会让街区断电。', opening: `虫群狂暴 · 开门剩余 ${Math.ceil(snapshot.gateRemaining)} 秒`, open: '大门已开！穿过南侧出口。' };
+    const isOpening = snapshot.gatePhase === 'opening';
+    this.elements.countdown.hidden = !isOpening;
+    if (isOpening) {
+      this.elements.countdown.dataset.danger = String(snapshot.gateRemaining <= GATE_WARNING);
+      this.elements['countdown-number'].textContent = Math.ceil(snapshot.gateRemaining).toString();
+      this.elements['countdown-bar'].style.width = percent(snapshot.gateRemaining, RULES.gateDuration);
+    }
     this.elements.gate.textContent = this.formatHint(snapshot.batteriesCollected === 6 && snapshot.gatePhase === 'locked' ? '六块已齐，返回南侧大门按 E 安装。' : gateText[snapshot.gatePhase]);
     this.elements.hint.textContent = this.formatHint(this.getInteractionHint(snapshot));
   }

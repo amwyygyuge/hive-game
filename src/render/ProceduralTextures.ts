@@ -121,7 +121,16 @@ const ZONE_FLOOR_METALNESS = { biomass: 0, metal: 0.4, rock: 0.02 } as const sat
 
 type WrapMode = 'repeat' | 'clamp';
 interface CanvasPoint { readonly x: number; readonly y: number; }
+interface ZonePaint { readonly albedo: HTMLCanvasElement; readonly height: HTMLCanvasElement; }
 const HEX_CORNERS = [0, 1, 2, 3, 4, 5] as const;
+const ZONE_HEIGHT_BASE = 0.46;
+const ZONE_HEIGHT_CREVICE = 0.22;
+const ZONE_HEIGHT_RAISED = 0.68;
+const ZONE_HEIGHT_RIM = 0.58;
+const heightFill = (value: number): string => {
+  const shade = Math.round(Math.min(1, Math.max(0, value)) * 255);
+  return `rgb(${shade},${shade},${shade})`;
+};
 
 /** All runtime-painted textures: tiled floor/wall PBR sets, map-wide grime/wetness, decals, particle sprite, flashlight cookie and the reflection probe source. */
 export class ProceduralTextures {
@@ -202,17 +211,22 @@ export class ProceduralTextures {
     return { map: this.colorTexture(albedo, 'repeat'), normalMap, roughnessMap };
   }
 
-  private makeZoneSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile, metalness: number, detail: FloorDetailMaps): ZoneSurface {
-    const { normalMap, roughnessMap } = this.deriveSurface(albedo, profile);
+  private makeZoneSurface(paint: ZonePaint, profile: SurfaceProfile, metalness: number, detail: FloorDetailMaps): ZoneSurface {
+    const { normalMap, roughnessMap } = this.deriveSurface(paint.height, profile);
     for (const map of [normalMap, roughnessMap]) {
       map.wrapS = ClampToEdgeWrapping;
       map.wrapT = ClampToEdgeWrapping;
     }
+    const albedoContext = paint.albedo.getContext('2d');
+    if (!albedoContext) throw new Error('无法写入程序化地面反照率');
+    albedoContext.globalCompositeOperation = 'destination-in';
+    albedoContext.drawImage(paint.height, 0, 0);
+    albedoContext.globalCompositeOperation = 'source-over';
     return {
-      map: this.colorTexture(albedo, 'clamp'),
+      map: this.colorTexture(paint.albedo, 'clamp'),
       normalMap,
       roughnessMap,
-      alphaMap: this.makeZoneAlpha(albedo.width),
+      alphaMap: this.makeZoneAlpha(paint.albedo.width),
       detailNormalMap: detail.normalMap,
       detailRoughnessMap: detail.roughnessMap,
       detailAlbedoMap: detail.albedoMap,
@@ -472,12 +486,15 @@ export class ProceduralTextures {
   }
 
   /** Wet organic tissue: mottled membranes, pores and slime rather than a tiled grid. */
-  private paintBiomassFloor(): HTMLCanvasElement {
+  private paintBiomassFloor(): ZonePaint {
     const { canvas, context } = this.canvas(ZONE_TEXTURE_SIZE);
+    const { canvas: heightCanvas, context: heightContext } = this.canvas(ZONE_TEXTURE_SIZE);
     const size = ZONE_TEXTURE_SIZE;
     const tissue = ['rgba(96,104,62,0.38)', 'rgba(62,66,40,0.44)', 'rgba(132,138,80,0.3)'] as const;
     context.fillStyle = '#3a3524';
     context.fillRect(0, 0, size, size);
+    heightContext.fillStyle = heightFill(ZONE_HEIGHT_BASE);
+    heightContext.fillRect(0, 0, size, size);
     for (const index of Array.from({ length: 120 }, (_, value) => value)) {
       const x = this.random() * size, y = this.random() * size;
       const radius = size * (0.015 + this.random() * 0.1);
@@ -505,6 +522,10 @@ export class ProceduralTextures {
         context.beginPath(); appendHexagon(context, x, y, cellRadius); context.fill();
         context.fillStyle = color;
         context.beginPath(); appendHexagon(context, x, y, cellRadius * 0.79); context.fill();
+        heightContext.fillStyle = heightFill(ZONE_HEIGHT_CREVICE);
+        heightContext.beginPath(); appendHexagon(heightContext, x, y, cellRadius); heightContext.fill();
+        heightContext.fillStyle = heightFill(ZONE_HEIGHT_RAISED);
+        heightContext.beginPath(); appendHexagon(heightContext, x, y, cellRadius * 0.79); heightContext.fill();
       }
     }
     for (const index of Array.from({ length: 42 }, (_, value) => value)) {
@@ -523,24 +544,29 @@ export class ProceduralTextures {
       context.fillStyle = index % 2 === 0 ? 'rgba(10,20,12,0.16)' : 'rgba(122,160,108,0.07)';
       context.fillRect(this.random() * size, this.random() * size, 1 + this.random() * 2, 1 + this.random() * 2);
     }
-    return canvas;
+    return { albedo: canvas, height: heightCanvas };
   }
 
   /** Worn steel deck: filled plates with bevels and rivets, then rust, oil and scratches as material wear. */
-  private paintMetalFloor(): HTMLCanvasElement {
+  private paintMetalFloor(): ZonePaint {
     const { canvas, context } = this.canvas(ZONE_TEXTURE_SIZE);
+    const { canvas: heightCanvas, context: heightContext } = this.canvas(ZONE_TEXTURE_SIZE);
     const size = ZONE_TEXTURE_SIZE;
     const plates = 10;
     const gap = size * 0.008;
     const plate = (size - gap * (plates + 1)) / plates;
     context.fillStyle = '#211e18';
     context.fillRect(0, 0, size, size);
+    heightContext.fillStyle = heightFill(ZONE_HEIGHT_BASE);
+    heightContext.fillRect(0, 0, size, size);
     for (const row of Array.from({ length: plates }, (_, value) => value)) {
       for (const column of Array.from({ length: plates }, (_, value) => value)) {
         const x = gap + column * (plate + gap), y = gap + row * (plate + gap);
         const shade = 0.9 + this.random() * 0.2;
         context.fillStyle = `rgb(${Math.round(86 * shade)},${Math.round(83 * shade)},${Math.round(78 * shade)})`;
         context.fillRect(x, y, plate, plate);
+        heightContext.fillStyle = heightFill(ZONE_HEIGHT_RAISED);
+        heightContext.fillRect(x, y, plate, plate);
         const bevel = context.createLinearGradient(x, y, x + plate, y + plate);
         bevel.addColorStop(0, 'rgba(255,244,218,0.18)');
         bevel.addColorStop(0.45, 'rgba(255,255,255,0)');
@@ -557,6 +583,8 @@ export class ProceduralTextures {
           const rivetX = x + plate * cornerX, rivetY = y + plate * cornerY;
           this.softBlob(context, rivetX, rivetY, plate * 0.022, 'rgba(20,18,14,0.55)', 'rgba(20,18,14,0)');
           this.softBlob(context, rivetX - plate * 0.006, rivetY - plate * 0.006, plate * 0.012, 'rgba(210,190,150,0.3)', 'rgba(210,190,150,0)');
+          heightContext.fillStyle = heightFill(ZONE_HEIGHT_RIM);
+          heightContext.beginPath(); heightContext.arc(rivetX, rivetY, plate * 0.018, 0, Math.PI * 2); heightContext.fill();
         }
       }
     }
@@ -594,27 +622,41 @@ export class ProceduralTextures {
     for (const index of Array.from({ length: 2 }, (_, value) => value)) {
       const x = this.random() * size, y = this.random() * size;
       const width = size * 0.16, height = size * 0.1;
+      const rotation = this.random() * 0.7 + index * 0.3;
       context.save();
       context.translate(x, y);
-      context.rotate(this.random() * 0.7 + index * 0.3);
+      context.rotate(rotation);
       context.fillStyle = 'rgba(8,8,7,0.58)';
       context.fillRect(-width / 2, -height / 2, width, height);
       context.fillStyle = 'rgba(148,140,126,0.32)';
+      heightContext.fillStyle = heightFill(ZONE_HEIGHT_CREVICE);
+      heightContext.fillRect(x - width / 2, y - height / 2, width, height);
       for (const slot of Array.from({ length: 5 }, (_, value) => value)) {
         context.fillRect(-width / 2 + slot * (width / 5) + width * 0.035, -height / 2 + height * 0.14, width * 0.06, height * 0.72);
       }
       context.restore();
+      heightContext.save();
+      heightContext.translate(x, y);
+      heightContext.rotate(rotation);
+      heightContext.fillStyle = heightFill(ZONE_HEIGHT_RIM);
+      for (const slot of Array.from({ length: 5 }, (_, value) => value)) {
+        heightContext.fillRect(-width / 2 + slot * (width / 5) + width * 0.035, -height / 2 + height * 0.14, width * 0.06, height * 0.72);
+      }
+      heightContext.restore();
     }
-    return canvas;
+    return { albedo: canvas, height: heightCanvas };
   }
 
   /** Broken ground: rock patches, gravel and soft dark crevices, with red dust settling in the low spots. */
-  private paintRockFloor(): HTMLCanvasElement {
+  private paintRockFloor(): ZonePaint {
     const { canvas, context } = this.canvas(ZONE_TEXTURE_SIZE);
+    const { canvas: heightCanvas, context: heightContext } = this.canvas(ZONE_TEXTURE_SIZE);
     const size = ZONE_TEXTURE_SIZE;
     const rocks = ['rgba(150,140,124,0.6)', 'rgba(104,94,82,0.55)', 'rgba(176,164,144,0.45)'] as const;
     context.fillStyle = '#5a5148';
     context.fillRect(0, 0, size, size);
+    heightContext.fillStyle = heightFill(ZONE_HEIGHT_BASE);
+    heightContext.fillRect(0, 0, size, size);
     for (const index of Array.from({ length: 90 }, (_, value) => value)) {
       const x = this.random() * size, y = this.random() * size;
       const radius = size * (0.015 + this.random() * 0.09);
@@ -644,12 +686,20 @@ export class ProceduralTextures {
       const inner = outer.map(point => ({ x: x + (point.x - x) * 0.84, y: y + (point.y - y) * 0.84 }));
       context.fillStyle = slabColors[index % slabColors.length]!;
       tracePolygon(context, inner); context.fill();
+      heightContext.fillStyle = heightFill(ZONE_HEIGHT_CREVICE);
+      tracePolygon(heightContext, outer); heightContext.fill();
+      heightContext.fillStyle = heightFill(ZONE_HEIGHT_RAISED);
+      tracePolygon(heightContext, inner); heightContext.fill();
       this.softBlob(context, x - radius * 0.12, y - radius * 0.16, radius * 0.7, 'rgba(210,196,172,0.09)', 'rgba(210,196,172,0)');
     }
     for (const index of Array.from({ length: 24 }, (_, value) => value)) {
       const x = this.random() * size, y = this.random() * size;
       const radiusX = size * (0.02 + this.random() * 0.08) * (index % 3 === 0 ? 1.35 : 1);
-      this.softEllipse(context, x, y, radiusX, radiusX * (0.12 + this.random() * 0.22), this.random() * Math.PI * 2, 'rgba(8,6,5,0.5)', 'rgba(8,6,5,0)');
+      const radiusY = radiusX * (0.12 + this.random() * 0.22);
+      const angle = this.random() * Math.PI * 2;
+      this.softEllipse(context, x, y, radiusX, radiusY, angle, 'rgba(8,6,5,0.5)', 'rgba(8,6,5,0)');
+      heightContext.fillStyle = heightFill(ZONE_HEIGHT_CREVICE);
+      heightContext.beginPath(); heightContext.ellipse(x, y, radiusX, radiusY, angle, 0, Math.PI * 2); heightContext.fill();
     }
     for (const index of Array.from({ length: 26 }, (_, value) => value)) {
       const x = this.random() * size, y = this.random() * size;
@@ -660,7 +710,7 @@ export class ProceduralTextures {
       context.fillStyle = index % 3 === 0 ? 'rgba(200,166,124,0.24)' : 'rgba(22,16,12,0.28)';
       context.fillRect(this.random() * size, this.random() * size, 1 + this.random() * 2.5, 1 + this.random() * 2.5);
     }
-    return canvas;
+    return { albedo: canvas, height: heightCanvas };
   }
 
   private makeBlood(): CanvasTexture {

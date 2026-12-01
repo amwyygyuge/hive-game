@@ -63,7 +63,21 @@ export class DistrictSurface {
       map: this.texture, normalMap, roughnessMap, normalScale: new Vector2(0.6, 0.6),
       roughness: 1, metalness: 0.08, color: 0xffffff,
     });
-    applyFloorLampLightmap(this.material, { lamp: options.lamp, visibility: options.visibility, macro: options.textures.floorMacro });
+    applyFloorLampLightmap(this.material, {
+      lamp: options.lamp,
+      visibility: options.visibility,
+      macro: options.textures.floorMacro,
+      detail: {
+        normalMap: options.textures.asphaltDetail.normalMap,
+        roughnessMap: options.textures.asphaltDetail.roughnessMap,
+        albedoMap: options.textures.asphaltDetail.albedoMap,
+        repeat: Math.max(options.width, options.depth) / ZONE_DETAIL_TILE,
+        normalStrength: options.textures.asphaltDetail.normalStrength,
+        roughnessStrength: options.textures.asphaltDetail.roughnessStrength,
+        albedoStrength: options.textures.asphaltDetail.albedoStrength,
+        aoStrength: options.textures.asphaltDetail.aoStrength,
+      },
+    });
     const floor = new Mesh(new PlaneGeometry(options.width, options.depth), this.material);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;

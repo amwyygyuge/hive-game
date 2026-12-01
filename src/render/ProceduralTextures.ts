@@ -54,7 +54,7 @@ export interface ZoneSurface extends SurfaceMaps {
   readonly normalScale: number;
 }
 
-interface ZoneDetailMaps {
+export interface FloorDetailMaps {
   readonly normalMap: CanvasTexture;
   readonly roughnessMap: CanvasTexture;
   readonly albedoMap: CanvasTexture;
@@ -109,7 +109,12 @@ const DETAIL_PROFILES = {
     normalStrength: 0.5, roughnessStrength: 0.28, albedoStrength: 0.22, aoStrength: 0.65,
     octaves: [{ grid: 16, amplitude: 0.28 }, { grid: 32, amplitude: 0.28 }, { grid: 64, amplitude: 0.24 }, { grid: 128, amplitude: 0.2 }],
   },
-} as const satisfies Record<GroundMaterial, DetailProfile>;
+  asphalt: {
+    surface: { normalStrength: 1.2, roughnessBase: 0.78, roughnessContrast: 0.18, minRoughness: 0.42, aoStrength: 1.6, aoFloor: 0.6 },
+    normalStrength: 0.22, roughnessStrength: 0.2, albedoStrength: 0.14, aoStrength: 0.45,
+    octaves: [{ grid: 8, amplitude: 0.3 }, { grid: 16, amplitude: 0.28 }, { grid: 32, amplitude: 0.24 }, { grid: 64, amplitude: 0.18 }],
+  },
+} as const satisfies Record<GroundMaterial | 'asphalt', DetailProfile>;
 
 const ZONE_ALPHA_HOLD = 0.62;
 const ZONE_FLOOR_METALNESS = { biomass: 0, metal: 0.4, rock: 0.02 } as const satisfies Record<GroundMaterial, number>;
@@ -124,6 +129,7 @@ export class ProceduralTextures {
   readonly floor: SurfaceMaps;
   readonly wall: SurfaceMaps;
   readonly zoneFloor: Readonly<Record<GroundMaterial, ZoneSurface>>;
+  readonly asphaltDetail: FloorDetailMaps;
   readonly blood: CanvasTexture;
   readonly particle: CanvasTexture;
   readonly flashlightCookie: CanvasTexture;
@@ -138,6 +144,7 @@ export class ProceduralTextures {
     const biomassDetail = this.makeDetailMaps('biomass');
     const metalDetail = this.makeDetailMaps('metal');
     const rockDetail = this.makeDetailMaps('rock');
+    this.asphaltDetail = this.makeDetailMaps('asphalt');
     this.zoneFloor = {
       biomass: this.makeZoneSurface(this.paintBiomassFloor(), SURFACE_PROFILES.biomass, ZONE_FLOOR_METALNESS.biomass, biomassDetail),
       metal: this.makeZoneSurface(this.paintMetalFloor(), SURFACE_PROFILES.metal, ZONE_FLOOR_METALNESS.metal, metalDetail),
@@ -154,7 +161,10 @@ export class ProceduralTextures {
       surface.map, surface.normalMap, surface.roughnessMap, surface.alphaMap,
       surface.detailNormalMap, surface.detailRoughnessMap, surface.detailAlbedoMap,
     );
-    this.textures.push(this.blood, this.particle, this.flashlightCookie, this.environment, this.floorMacro, this.contactShadow);
+    this.textures.push(
+      this.asphaltDetail.normalMap, this.asphaltDetail.roughnessMap, this.asphaltDetail.albedoMap,
+      this.blood, this.particle, this.flashlightCookie, this.environment, this.floorMacro, this.contactShadow,
+    );
     for (const texture of this.textures) texture.anisotropy = this.options.anisotropy;
   }
 
@@ -192,7 +202,7 @@ export class ProceduralTextures {
     return { map: this.colorTexture(albedo, 'repeat'), normalMap, roughnessMap };
   }
 
-  private makeZoneSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile, metalness: number, detail: ZoneDetailMaps): ZoneSurface {
+  private makeZoneSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile, metalness: number, detail: FloorDetailMaps): ZoneSurface {
     const { normalMap, roughnessMap } = this.deriveSurface(albedo, profile);
     for (const map of [normalMap, roughnessMap]) {
       map.wrapS = ClampToEdgeWrapping;
@@ -215,7 +225,7 @@ export class ProceduralTextures {
     };
   }
 
-  private makeDetailMaps(material: GroundMaterial): ZoneDetailMaps {
+  private makeDetailMaps(material: GroundMaterial | 'asphalt'): FloorDetailMaps {
     const profile = DETAIL_PROFILES[material];
     const height = this.paintDetailHeight(material);
     const { normalMap, roughnessMap } = this.deriveSurface(height, profile.surface);
@@ -231,7 +241,7 @@ export class ProceduralTextures {
   }
 
   /** Tileable fractal height for the 4 m detail layer; keeps the normal and roughness independent of albedo. */
-  private paintDetailHeight(material: GroundMaterial): HTMLCanvasElement {
+  private paintDetailHeight(material: GroundMaterial | 'asphalt'): HTMLCanvasElement {
     const size = DETAIL_TEXTURE_SIZE;
     const profile = DETAIL_PROFILES[material];
     const { canvas, context } = this.canvas(size, size);

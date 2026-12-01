@@ -19,7 +19,7 @@ export class AssetLibrary {
   private isDisposed=false;
 
   async initialize(snapshot:GameSnapshot,progress?:(message:string)=>void):Promise<void> {
-    const core=[MODEL.player,...Object.values(MODEL),WEAPON_MODELS[snapshot.player.weapon],...snapshot.world.decorations.map(item=>item.model),...this.nearbyModels(snapshot)];
+    const core=[MODEL.player,...Object.values(MODEL),WEAPON_MODELS[snapshot.player.weapon],...snapshot.world.buildings.map(item=>item.model),...snapshot.world.decorations.map(item=>item.model),...this.nearbyModels(snapshot)];
     await this.loadBatch([...new Set(core)],progress);
   }
 

@@ -6,8 +6,10 @@ import { distance, retain } from './math';
 
 const PROP = { barrelHp: 24, crateHp: 18, electricHp: 40, doorHp: 220, gold: 100 } as const;
 const HAZARD = { poolRadius: 2.2, flameRadius: 3, fireScale: 0.5, waterDuration: Infinity, hitInterval: 0.5 } as const;
-const BARRELS: Vec2[] = [{x:-5,z:8},{x:5,z:2},{x:-23,z:4},{x:25,z:10},{x:-23,z:-12},{x:23,z:-19},{x:8,z:-31}];
-const CRATES: Vec2[] = [{x:-8,z:28},{x:-30,z:11},{x:31,z:11},{x:-33,z:-18},{x:33,z:-18},{x:9,z:-20}];
+const BARRELS: Vec2[] = [{x:-6,z:24},{x:6,z:24},{x:-18,z:2},{x:18,z:2},{x:-22,z:-8},{x:22,z:-8},{x:0,z:-8},
+  {x:-10,z:74},{x:10,z:74},{x:-35,z:62},{x:35,z:62},{x:-60,z:45},{x:60,z:45},{x:-60,z:-30},{x:60,z:-30}];
+const CRATES: Vec2[] = [{x:-20,z:16},{x:20,z:16},{x:-34,z:-2},{x:34,z:-2},{x:0,z:20},{x:0,z:-4},
+  {x:0,z:70},{x:-45,z:42},{x:45,z:42},{x:-75,z:10},{x:75,z:10},{x:-30,z:-42},{x:30,z:-42}];
 
 export class Environment {
   private damageTimer = 0;
@@ -19,11 +21,16 @@ export class Environment {
     for (const point of CRATES) this.addProp({ ...point,kind:'crate',hp:PROP.crateHp });
     this.addProp({x:-3,z:5,kind:'electric',hp:PROP.electricHp});
     this.addProp({x:28,z:2,kind:'electric',hp:PROP.electricHp});
-    this.addProp({x:0,z:17,kind:'door',hp:PROP.doorHp});
-    this.addProp({x:0,z:-5,kind:'door',hp:PROP.doorHp});
-    this.addHazard({x:0,z:6,kind:'water',radius:5,remaining:HAZARD.waterDuration});
-    this.addHazard({x:28,z:4,kind:'water',radius:4,remaining:HAZARD.waterDuration});
-    this.addHazard({x:-29,z:9,kind:'slime',radius:3,remaining:HAZARD.waterDuration});
+    this.addProp({x:-60,z:40,kind:'electric',hp:PROP.electricHp});
+    this.addProp({x:60,z:-40,kind:'electric',hp:PROP.electricHp});
+    this.addProp({x:-30,z:16,kind:'door',hp:PROP.doorHp});
+    this.addProp({x:30,z:16,kind:'door',hp:PROP.doorHp});
+    this.addHazard({x:0,z:4,kind:'water',radius:3,remaining:HAZARD.waterDuration});
+    this.addHazard({x:24,z:8,kind:'water',radius:3,remaining:HAZARD.waterDuration});
+    this.addHazard({x:-30,z:-10,kind:'slime',radius:3,remaining:HAZARD.waterDuration});
+    this.addHazard({x:0,z:60,kind:'water',radius:3,remaining:HAZARD.waterDuration});
+    this.addHazard({x:0,z:-60,kind:'water',radius:3,remaining:HAZARD.waterDuration});
+    this.addHazard({x:-60,z:-50,kind:'slime',radius:3,remaining:HAZARD.waterDuration});
   }
 
   private addProp(args: {x:number;z:number;kind:PropView['kind'];hp:number}): void {

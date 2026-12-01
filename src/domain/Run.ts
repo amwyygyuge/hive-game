@@ -26,7 +26,11 @@ export class Run {
   messageTime=0; gunHeat=0; readonly lastGun:Vec2={x:0,z:28}; shopDismissed=false;
   constructor(readonly seed:number,private readonly source:{id:number;events:GameEvent[]}) {
     this.random=new Random(seed);
-    this.snapshot={phase:'ready',elapsed:0,seed,runId:0,time:{tick:0,worldElapsed:0,worldScale:1,playerDelta:0,worldDelta:0},player:this.player,enemies:this.enemies,projectiles:this.projectiles,pickups:this.pickups,batteries:this.batteries,hazards:this.hazards,props:this.props,batteriesCollected:0,gatePhase:'locked',gateRemaining:0,upgradeOptions:[],isShopOpen:false,message:'集齐六块电池，返回南部大门。',regionName:'南部补给站',world:this.world.layout};
+    const spawn=this.world.layout.spawn;
+    this.player.x=spawn.x;this.player.z=spawn.z;
+    this.player.previous.x=spawn.x;this.player.previous.z=spawn.z;
+    this.lastGun.x=spawn.x;this.lastGun.z=spawn.z;
+    this.snapshot={phase:'ready',elapsed:0,seed,runId:0,time:{tick:0,worldElapsed:0,worldScale:1,playerDelta:0,worldDelta:0},player:this.player,enemies:this.enemies,projectiles:this.projectiles,pickups:this.pickups,batteries:this.batteries,hazards:this.hazards,props:this.props,batteriesCollected:0,gatePhase:'locked',gateRemaining:0,upgradeOptions:[],isShopOpen:false,message:'集齐六块电池，返回南部大门。',regionName:this.world.region(spawn).name,world:this.world.layout,interaction:null};
     this.snapshot.runId=this.nextId();
     this.snapshot.interaction=null;
     this.snapshot.stats=this.stats;

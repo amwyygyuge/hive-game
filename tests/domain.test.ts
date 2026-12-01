@@ -129,11 +129,11 @@ test('hurt events preserve source direction and damage type',()=>{
   assert.equal(event.x,3);assert.equal(event.z,4);assert.equal(event.damageType,'projectile');
 });
 
-test('closed gate and walls prevent dashing through geometry',()=>{
-  const run=createRun();run.player.x=0;run.player.z=33;
+test('closed gate and barriers prevent dashing through geometry',()=>{
+  const run=createRun();run.player.x=0;run.player.z=83;
   run.controller.step(STEP,{...INPUT,moveZ:1,dash:true});
   for(const _ of Array.from({length:20})) run.controller.step(STEP,{...INPUT,moveZ:1});
-  assert.ok(run.player.z<34);assert.equal(run.snapshot.phase,'playing');
+  assert.ok(run.player.z<84);assert.equal(run.snapshot.phase,'playing');
 });
 
 test('swept projectiles hit the nearest barrel instead of an enemy behind it',()=>{
@@ -144,10 +144,10 @@ test('swept projectiles hit the nearest barrel instead of an enemy behind it',()
   assert.equal(run.props[0].hp,12);assert.equal(bug.hp,bug.maxHp);
 });
 
-test('projectile cannot hit an enemy behind a concrete wall',()=>{
+test('projectile cannot hit an enemy behind the sealed checkpoint gate',()=>{
   const run=createRun();isolate(run);run.props.length=0;
-  run.player.x=0;run.player.z=20;const bug=run.creatures.spawn({kind:'bug',x:7,z:20})!;
-  run.player.angle=Math.PI/2;run.combat.shoot();run.combat.step(0.25);assert.equal(bug.hp,bug.maxHp);
+  run.player.x=0;run.player.z=80;const bug=run.creatures.spawn({kind:'bug',x:0,z:88})!;
+  run.player.angle=0;run.combat.shoot();run.combat.step(0.25);assert.equal(bug.hp,bug.maxHp);
 });
 
 test('parasite latch drains health and dash removes it',()=>{
@@ -205,11 +205,11 @@ test('explosions ignite acid and electrical boxes chain through wet enemies',()=
 });
 
 test('closed fire doors block bullets, can be toggled and destroyed',()=>{
-  const run=createRun();run.player.x=0;run.player.z=18;
-  const door=run.props.find(prop=>prop.kind==='door')!;
+  const run=createRun();const door=run.props.find(prop=>prop.kind==='door')!;
+  run.player.x=door.x;run.player.z=door.z-1.5;
   assert.equal(run.environment.interactDoor(),true);assert.equal(door.isActive,true);
-  assert.equal(run.world.visible({x:0,z:18},{x:0,z:16}),false);
-  run.environment.hitProp(door,door.hp);assert.equal(run.world.visible({x:0,z:18},{x:0,z:16}),true);
+  assert.equal(run.world.visible({x:door.x,z:door.z+1},{x:door.x,z:door.z-1}),false);
+  run.environment.hitProp(door,door.hp);assert.equal(run.world.visible({x:door.x,z:door.z+1},{x:door.x,z:door.z-1}),true);
 });
 
 test('six batteries, guardian release, real-time gate countdown and crossing exit form a win',()=>{
@@ -289,20 +289,20 @@ test('crabs move laterally and destroyed spider abdomens cancel locomotion and j
   assert.equal(spider.x,wounded.x);assert.equal(spider.z,wounded.z);assert.notEqual(spider.state,'leaping');
 });
 
-test('sight culls stop at walls and closed door footprints only',()=>{
-  const run=createRun(),walls=run.world.layout.walls;
-  const radius=Math.hypot(run.world.layout.width,run.world.layout.depth);
-  const open=new Sight({occluders:walls,radius});
-  assert.equal(open.isVisible({x:0,z:28},{x:0,z:18}),true);
-  assert.equal(open.isVisible({x:0,z:28},{x:-10,z:18}),false);
-  assert.equal(open.isVisible({x:0,z:20},{x:0,z:14}),true);
-  const door={x:0,z:17,width:RULES.doorWidth,depth:RULES.doorDepth};
-  const closed=new Sight({occluders:[...walls,door],radius});
-  assert.equal(closed.isVisible({x:0,z:20},{x:0,z:14}),false);
+test('sight culls stop at solid footprints and closed door footprints only',()=>{
+  const run=createRun(),solids=run.world.layout.solids;
+  const radius=18;
+  const open=new Sight({occluders:solids,radius});
+  assert.equal(open.isVisible({x:0,z:78},{x:0,z:70}),true);
+  assert.equal(open.isVisible({x:-45,z:70},{x:-45,z:76}),false);
+  assert.equal(open.isVisible({x:0,z:70},{x:0,z:62}),true);
+  const door={x:0,z:20,width:6,depth:RULES.doorDepth};
+  const closed=new Sight({occluders:[...solids,door],radius});
+  assert.equal(closed.isVisible({x:0,z:21},{x:0,z:19}),false);
   const polygon=closed.visibilityPolygon({x:0,z:20});
   assert.ok(polygon.count>8);
   for(const point of polygon.points.slice(0,polygon.count)) {
-    assert.ok(point.x>=-40&&point.x<=40&&point.z>=-40&&point.z<=40);
+    assert.ok(point.x>=-90&&point.x<=90&&point.z>=-90&&point.z<=90);
   }
 });
 

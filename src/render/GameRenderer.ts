@@ -41,7 +41,6 @@ export class GameRenderer {
   private readonly feedback=new WeaponFeedback();
   private readonly present=new Set<number>();
   private readonly playerPose={x:0,z:28,angle:Math.PI};
-  private readonly playerPosition=new Vector3();
   private readonly eventPosition=new Vector3();
   private readonly aim:Vec2={x:0,z:15};
   private readonly lifecycle=new AbortController();
@@ -88,6 +87,7 @@ export class GameRenderer {
     this.objects=new SceneObjects(this.assets,snapshot);this.scene.add(this.objects.group);
     this.effects=new CombatEffects(this.scene,this.textures,{visibility:this.visibility.uniforms,mask:this.world.lampLightmap.uniforms});this.effects.seedScenery(snapshot);this.effects.setPixelRatio(this.pixelRatio);
     this.contactShadows=new ContactShadows(this.scene,{texture:this.textures.contactShadow,visibility:this.visibility.uniforms,mask:this.world.lampLightmap.uniforms});
+    this.playerPose.x=snapshot.world.spawn.x;this.playerPose.z=snapshot.world.spawn.z;
     this.player=new ActorView(this.assets,{});this.scene.add(this.player.group);
     this.camera.update({player:snapshot.player,aim:this.aim,dt:1});this.hasInitialized=true;this.assets.preload();
   }
@@ -104,13 +104,13 @@ export class GameRenderer {
     this.aim.x=this.playerPose.x+Math.sin(snapshot.player.angle)*snapshot.player.flashlightRange;
     this.aim.z=this.playerPose.z+Math.cos(snapshot.player.angle)*snapshot.player.flashlightRange;
     this.camera.update({player:this.playerPose,aim:this.aim,dt:timing.realDelta});
-    this.visibility?.update({renderer:this.engine,player:this.playerPose,walls:snapshot.world.walls,blockers:snapshot.world.blockers});
+    this.visibility?.update({renderer:this.engine,player:this.playerPose,solids:snapshot.world.solids,blockers:snapshot.world.blockers});
     this.player.updatePlayer(snapshot.player,timing);this.updateActors(snapshot,timing);
     this.contactShadows?.update({player:this.playerPose,snapshot,isVisible:this.isPointVisible});
     this.consumeEvents(events,snapshot);this.player.applyRecoil(this.feedback.recoil);this.animateCamera();
     this.world.updateVisibility(this.isPointVisible);
     this.objects.update(snapshot,this.isPointVisible);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});this.warnings.update(snapshot,this.isPointVisible);
-    this.debris.update(timing.worldDelta);this.updateLight(snapshot,timing.playerDelta);this.world.updateGate(snapshot.gatePhase);
+    this.debris.update(timing.worldDelta);this.updateLight(snapshot,timing.playerDelta);this.world.updateGates(snapshot.gatePhase,snapshot.world.blockers);
     this.impacts.update(this.camera.camera,{dt:timing.playerDelta,events});this.debug?.update(snapshot);
     if(!this.feedback.isHoldingFrame||timing.isPaused) this.pipeline.render({elapsed:this.elapsed});
   }
@@ -152,11 +152,11 @@ export class GameRenderer {
   /** Render-side sight test: walls plus every active blocker, matching what the visibility mask darkens. */
   private readonly isPointVisible=(point:Vec2):boolean=>this.visibility?.isVisible(point)??true;
   private updateLight(snapshot:GameSnapshot,dt:number):void {
-    this.playerPosition.set(this.playerPose.x,0,this.playerPose.z);
     this.lighting.update({batteriesCollected:snapshot.batteriesCollected,player:this.playerPose,aim:this.aim,elapsed:this.elapsed,dt});
     this.lighting.flashlight.distance=snapshot.player.flashlightRange*1.7;
-    this.world!.wallUniforms.player.value.copy(this.playerPosition);this.world!.wallUniforms.camera.value.copy(this.camera.camera.position);
-    this.world!.setLightStage(snapshot.batteriesCollected);
+    const collectedZones=[...new Set(snapshot.batteries.filter(battery=>battery.isCollected).map(battery=>battery.zoneId))];
+    this.world!.setLighting(collectedZones,snapshot.batteriesCollected);
+    this.world!.updateFacade(this.playerPose,this.camera.camera.position,dt);
     this.world!.lampLightmap.uniforms.time.value=this.elapsed;
   }
   setPreferences(options:{quality:'low'|'high';screenShake:boolean;showWarnings:boolean}):void {

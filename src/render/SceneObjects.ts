@@ -10,7 +10,7 @@ const SIGNAL={battery:0xa7ee70,shop:0xf1ce8b,alarm:0xe95e4f} as const;
 // HDR emissive near the bloom threshold: 1.8 pushed the battery core and gate beacon to clipped white.
 const BATTERY_GLOW={available:1.15,idle:0.04} as const;
 const SIGNAL_LIGHT={shopIntensity:16,gateIntensity:8,distance:9,angle:1.05,penumbra:0.55,decay:1.4,height:3.2} as const;
-const POOL_COLORS:Record<HazardView['kind'],number>={acid:0x8fc63b,fire:0xec6d29,slime:0x477564,water:0x3a6975,warning:0xed6744};
+const POOL_COLORS:Record<HazardView['kind'],number>={acid:0x8fc63b,fire:0xec6d29,slime:0x477564,water:0x2c4f52,warning:0xed6744};
 interface Item {group:Group;model:ModelInstance|null}
 
 export class SceneObjects {
@@ -94,7 +94,7 @@ export class SceneObjects {
       mesh.position.set(hazard.x,0.07,hazard.z);mesh.scale.set(hazard.radius,hazard.radius,1);
       const material=mesh.material as MeshBasicMaterial;
       material.color.set(POOL_COLORS[hazard.kind]);
-      material.opacity=hazard.kind==='warning'?0.35+Math.sin(snapshot.time.worldElapsed*16)*0.2:0.35;
+      material.opacity=hazard.kind==='warning'?0.35+Math.sin(snapshot.time.worldElapsed*16)*0.2:hazard.kind==='water'?0.26:0.35;
     }
     for(const [id,mesh] of this.hazards) {
       if(used.has(id)) continue;

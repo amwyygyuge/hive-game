@@ -122,8 +122,8 @@ export class EventSounds {
   private step(event: GameEvent, snapshot: GameSnapshot): void {
     if (event.kind) { this.enemyCue({ ...event, value: 0 }); return; }
     const slime = snapshot.hazards.some((hazard) => ['slime', 'acid', 'water'].includes(hazard.kind) && Math.hypot(event.x - hazard.x, event.z - hazard.z) < hazard.radius);
-    const region = snapshot.world.regions.find((area) => Math.abs(event.x - area.x) < area.width / 2 && Math.abs(event.z - area.z) < area.depth / 2);
-    const id: SoundId = slime ? 'step.slime' : (region?.tier ?? 1) % 2 ? 'step.metal' : 'step.concrete';
+    const zone = snapshot.world.zones.find((area) => Math.hypot(event.x - area.x, event.z - area.z) <= area.radius);
+    const id: SoundId = slime ? 'step.slime' : (zone?.tier ?? 1) % 2 ? 'step.metal' : 'step.concrete';
     const quiet = unit(event.value ?? 1);
     this.options.player.play({ id, position: event, range: 12 * quiet, gain: 0.42 * quiet, priority: 1 });
   }

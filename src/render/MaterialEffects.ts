@@ -58,57 +58,6 @@ vec3 lampPool(vec2 uv, float heightFade) {
 const VISIBILITY_GLSL = `uniform sampler2D visibilityMap;
 float playerVisibility(vec2 uv) { return texture2D(visibilityMap, uv).r; }`;
 
-const WALL_VERTEX_INJECT = `#include <common>
-varying vec3 vWallWorld;
-varying vec3 vWallNormal;`;
-const WALL_VERTEX_MAIN_INJECT = `#include <worldpos_vertex>
-vec4 wallVertex = vec4(transformed, 1.0);
-vec3 wallNormal = objectNormal;
-#ifdef USE_INSTANCING
-wallVertex = instanceMatrix * wallVertex;
-wallNormal = mat3(instanceMatrix) * wallNormal;
-#endif
-vWallWorld = (modelMatrix * wallVertex).xyz;
-vWallNormal = normalize(mat3(modelMatrix) * wallNormal);`;
-const WALL_FRAGMENT_INJECT = `#include <common>
-varying vec3 vWallWorld;
-varying vec3 vWallNormal;
-uniform vec3 wallPlayer;
-uniform vec3 wallCamera;
-uniform float wallCutHeight;
-uniform float wallTextureScale;
-uniform sampler2D macroMap;
-${LAMP_GLSL_COMMON}
-${VISIBILITY_GLSL}`;
-// Per-wall scale stretches BoxGeometry UVs; project by world position instead and blend the three axes.
-// The map-wide macro breaks the 4 m tile repeat on both wall faces and rock tops.
-const WALL_MAP_INJECT = `#ifdef USE_MAP
-
-vec3 wallWeights = pow(abs(normalize(vWallNormal)), vec3(4.0));
-wallWeights /= max(dot(wallWeights, vec3(1.0)), 0.0001);
-vec3 wallColor = texture2D(map, vWallWorld.zy * wallTextureScale).rgb * wallWeights.x
-  + texture2D(map, vWallWorld.xz * wallTextureScale).rgb * wallWeights.y
-  + texture2D(map, vWallWorld.xy * wallTextureScale).rgb * wallWeights.z;
-vec2 wallMacroUv = clamp((vWallWorld.xz - lampMapMin) / lampMapSize, 0.0, 1.0);
-float wallMacro = texture2D(macroMap, wallMacroUv).r;
-float wallRockTop = smoothstep(0.6, 0.95, normalize(vWallNormal).y);
-diffuseColor.rgb *= wallColor * mix(WALL_MACRO_MIN, WALL_MACRO_MAX, wallMacro) * mix(1.0, WALL_ROCK_TOP_DARKEN, wallRockTop);
-#endif`;
-// Rock tops must never out-read the tiled floor (they are solid, unwalkable), but a pure black top next to a
-// lamp-lit floor reads as a hole between two black bars. Keep the rock albedo at a dim fraction and drop the
-// lamp pool there instead; the hemisphere light still gives the slab a visible stone face.
-const WALL_ROCK_TOP_DARKEN = '0.42';
-const WALL_MACRO_MIN = '0.76';
-const WALL_MACRO_MAX = '1.04';
-const WALL_CUTAWAY_INJECT = `#include <dithering_fragment>
-vec2 toPlayer = wallPlayer.xz - wallCamera.xz;
-float along = dot(vWallWorld.xz - wallCamera.xz, normalize(toPlayer));
-float playerAlong = length(toPlayer);
-float lateral = abs(dot(vWallWorld.xz - wallCamera.xz, normalize(vec2(-toPlayer.y, toPlayer.x))));
-bool inCorridor = along > 0.6 && along < playerAlong + 1.2 && lateral < 2.2;
-if (inCorridor && vWallWorld.y > wallCutHeight) discard;
-`;
-
 export interface LampLightmapUniforms {
   map: { value: Texture };
   min: { value: Vector2 };
@@ -138,7 +87,7 @@ vec4 floorMacroSample = texture2D(macroMap, vLampUv);
 diffuseColor.rgb *= mix(${FLOOR_MACRO_ALBEDO_MIN}, ${FLOOR_MACRO_ALBEDO_MAX}, floorMacroSample.r) * mix(1.0, ${FLOOR_MACRO_WET_DARKEN}, floorMacroSample.g);`;
 const FLOOR_ROUGHNESS_INJECT = `#include <roughnessmap_fragment>
 roughnessFactor *= mix(1.0, ${FLOOR_MACRO_WET_ROUGHNESS}, floorMacroSample.g);`;
-// Alpha is the walkable mask: the floor only exists inside rooms, so solid rock shows nothing through a cut wall.
+// Alpha is the walkable mask: the floor only exists outside building and barrier footprints.
 const LAMP_LIGHT_INJECT = `#include <lights_fragment_end>
 vec4 lampSample = texture2D(lampMap, vLampUv);
 if (lampSample.a < 0.5) discard;
@@ -151,41 +100,74 @@ reflectedLight.indirectDiffuse += lampPool(vLampUv, 1.0) * playerVis * BRDF_Lamb
 const FLOOR_VERTEX_MAIN_INJECT = `#include <begin_vertex>
 vec4 lampWorld = modelMatrix * vec4(transformed, 1.0);
 vLampUv = (lampWorld.xz - lampMapMin) / lampMapSize;`;
-// Sample in front of the face (along its outward normal) instead of at its own XZ, which sits in the occluded footprint.
-// Upward faces are solid rock: a fraction of the room pool keeps them readable as stone, never as lit floor.
-const WALL_LAMP_LIGHT_INJECT = `#include <lights_fragment_end>
-vec3 wallLampNormal = normalize(vWallNormal);
-float wallHeightFade = mix(1.0, WALL_LAMP_BASE_FADE, clamp(vWallWorld.y / WALL_LAMP_HEIGHT, 0.0, 1.0));
-float wallUpFace = smoothstep(0.6, 0.95, wallLampNormal.y);
-vec2 wallLampUv = (vWallWorld.xz + wallLampNormal.xz * WALL_LAMP_OFFSET - lampMapMin) / lampMapSize;
-float wallVis = playerVisibility(wallLampUv);
-// The player's 2D sight sits inside the room, so the outward-sampled XZ of every camera-facing wall face lands
-// behind that wall and reads invisible. Shading those black paints the flanks of the cutaway window as voids.
-vec2 wallVisAxis = wallPlayer.xz - wallCamera.xz;
-float wallVisAlong = dot(vWallWorld.xz - wallCamera.xz, normalize(wallVisAxis));
-float wallCameraSide = step(0.6, wallVisAlong) * step(wallVisAlong, length(wallVisAxis) + WALL_CAMERA_SIDE_MARGIN);
-float wallLit = max(wallVis, wallCameraSide);
-reflectedLight.directDiffuse *= wallLit;
-reflectedLight.indirectDiffuse *= wallLit;
-reflectedLight.directSpecular *= wallLit;
-reflectedLight.indirectSpecular *= wallLit;
-reflectedLight.indirectDiffuse += lampPool(wallLampUv, wallHeightFade * mix(1.0, WALL_TOP_POOL_FRACTION, wallUpFace)) * wallLit * BRDF_Lambert(diffuseColor.rgb);`;
 // Scene fog is mixed in after visibility kills the light, so unseen surfaces would still tint as fog-coloured
 // silhouettes behind walls. Re-mix the fog by visibility: invisible fragments keep the pre-fog colour (black).
 const fogVisibilityInject = (visibility: string): string => `vec3 preVisibilityFog = gl_FragColor.rgb;
 #include <fog_fragment>
 gl_FragColor.rgb = mix(preVisibilityFog, gl_FragColor.rgb, ${visibility});`;
-const WALL_LAMP_HEIGHT = '3.0';
-const WALL_LAMP_BASE_FADE = '0.35';
-const WALL_LAMP_OFFSET = '0.75';
-const WALL_CAMERA_SIDE_MARGIN = '1.2';
-const WALL_TOP_POOL_FRACTION = '0.3';
 
-export interface WallFxUniforms {
+export interface FacadeFxUniforms {
   player: { value: Vector3 };
   camera: { value: Vector3 };
-  cutHeight: { value: number };
-  textureScale: { value: number };
+}
+
+export function createFacadeFxUniforms(): FacadeFxUniforms {
+  return { player: { value: new Vector3() }, camera: { value: new Vector3() } };
+}
+
+const FACADE_VERTEX_INJECT = `#include <common>
+varying vec3 vFacadeWorld;
+varying vec3 vFacadeNormal;`;
+const FACADE_VERTEX_MAIN_INJECT = `#include <begin_vertex>
+vFacadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vFacadeNormal = normalize(mat3(modelMatrix) * objectNormal);`;
+const FACADE_FRAGMENT_INJECT = `#include <common>
+varying vec3 vFacadeWorld;
+varying vec3 vFacadeNormal;
+uniform vec3 facadePlayer;
+uniform vec3 facadeCamera;
+${LAMP_GLSL_COMMON}
+${VISIBILITY_GLSL}`;
+// Facades sample the floor lightmap in front of their own normal, never inside the footprint. Roofs skip the 2D sight
+// mask (the building's own footprint always blocks it) and take only a fraction of the ground lamp pool.
+const FACADE_LIGHT_INJECT = `#include <lights_fragment_end>
+vec3 facadeNormal = normalize(vFacadeNormal);
+float facadeUp = smoothstep(0.6, 0.95, facadeNormal.y);
+vec2 facadeUv = clamp((vFacadeWorld.xz + facadeNormal.xz * 0.75 - lampMapMin) / lampMapSize, 0.0, 1.0);
+float facadeVis = playerVisibility(facadeUv);
+vec2 facadeAxis = facadePlayer.xz - facadeCamera.xz;
+float facadeAlong = dot(vFacadeWorld.xz - facadeCamera.xz, normalize(facadeAxis));
+float facadeCameraSide = step(0.6, facadeAlong) * step(facadeAlong, length(facadeAxis) + 1.2);
+float facadeLit = mix(max(facadeVis, facadeCameraSide), 1.0, facadeUp);
+float facadeHeightFade = mix(1.0, 0.4, clamp(vFacadeWorld.y / 8.0, 0.0, 1.0));
+reflectedLight.directDiffuse *= facadeLit;
+reflectedLight.indirectDiffuse *= facadeLit;
+reflectedLight.directSpecular *= facadeLit;
+reflectedLight.indirectSpecular *= facadeLit;
+reflectedLight.indirectDiffuse += lampPool(facadeUv, facadeHeightFade * mix(1.0, 0.12, facadeUp)) * facadeLit * BRDF_Lambert(diffuseColor.rgb);`;
+
+/** Adds baked street-lamp pools and the player sight mask to a whole building model without changing its baked maps. */
+export function applyFacadeLampLightmap(material: MeshStandardMaterial, options: { lamp: LampLightmapUniforms; visibility: VisibilityUniforms; uniforms: FacadeFxUniforms }): void {
+  const { lamp, visibility, uniforms } = options;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.facadePlayer = uniforms.player;
+    shader.uniforms.facadeCamera = uniforms.camera;
+    shader.uniforms.lampMap = lamp.map;
+    shader.uniforms.lampMapMin = lamp.min;
+    shader.uniforms.lampMapSize = lamp.size;
+    shader.uniforms.lampTime = lamp.time;
+    shader.uniforms.lampFlickerStrength = lamp.flicker;
+    shader.uniforms.visibilityMap = visibility.map;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', FACADE_VERTEX_INJECT)
+      .replace('#include <begin_vertex>', FACADE_VERTEX_MAIN_INJECT);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', FACADE_FRAGMENT_INJECT)
+      .replace('#include <lights_fragment_end>', FACADE_LIGHT_INJECT)
+      .replace('#include <fog_fragment>', fogVisibilityInject('facadeLit'));
+  };
+  material.customProgramCacheKey = () => 'facade-lamp-lightmap';
+  material.needsUpdate = true;
 }
 
 /** Adds the baked lamp pools to the shared floor material, sampled by world XZ through the lightmap bounds. */
@@ -211,43 +193,6 @@ export function applyFloorLampLightmap(material: MeshStandardMaterial, options: 
   };
   material.customProgramCacheKey = () => 'floor-lamp-lightmap';
   material.needsUpdate = true;
-}
-
-/**
- * Shared wall material patch: world-space triplanar albedo (removes per-wall UV stretch) plus the camera-to-player
- * cutaway that keeps the player readable in the oblique view without hiding occluded enemies elsewhere.
- */
-export function applyWallMaterial(material: MeshStandardMaterial, options: { cutHeight: number; textureScale: number; lamp: LampLightmapUniforms; visibility: VisibilityUniforms; macro: Texture }): WallFxUniforms {
-  const { lamp, visibility } = options;
-  const uniforms: WallFxUniforms = {
-    player: { value: new Vector3() },
-    camera: { value: new Vector3() },
-    cutHeight: { value: options.cutHeight },
-    textureScale: { value: options.textureScale },
-  };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.wallPlayer = uniforms.player;
-    shader.uniforms.wallCamera = uniforms.camera;
-    shader.uniforms.wallCutHeight = uniforms.cutHeight;
-    shader.uniforms.wallTextureScale = uniforms.textureScale;
-    shader.uniforms.lampMap = lamp.map;
-    shader.uniforms.lampMapMin = lamp.min;
-    shader.uniforms.lampMapSize = lamp.size;
-    shader.uniforms.lampTime = lamp.time;
-    shader.uniforms.lampFlickerStrength = lamp.flicker;
-    shader.uniforms.visibilityMap = visibility.map;
-    shader.uniforms.macroMap = { value: options.macro };
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', WALL_VERTEX_INJECT).replace('#include <worldpos_vertex>', WALL_VERTEX_MAIN_INJECT);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', WALL_FRAGMENT_INJECT)
-      .replace('#include <map_fragment>', WALL_MAP_INJECT.replace('WALL_ROCK_TOP_DARKEN', WALL_ROCK_TOP_DARKEN).replace('WALL_MACRO_MIN', WALL_MACRO_MIN).replace('WALL_MACRO_MAX', WALL_MACRO_MAX))
-      .replace('#include <lights_fragment_end>', WALL_LAMP_LIGHT_INJECT.replace('WALL_LAMP_HEIGHT', WALL_LAMP_HEIGHT).replace('WALL_LAMP_BASE_FADE', WALL_LAMP_BASE_FADE).replace('WALL_LAMP_OFFSET', WALL_LAMP_OFFSET).replace('WALL_CAMERA_SIDE_MARGIN', WALL_CAMERA_SIDE_MARGIN).replace('WALL_TOP_POOL_FRACTION', WALL_TOP_POOL_FRACTION))
-      .replace('#include <fog_fragment>', fogVisibilityInject('wallLit'))
-      .replace('#include <dithering_fragment>', WALL_CUTAWAY_INJECT);
-  };
-  material.customProgramCacheKey = () => 'wall-triplanar-cutaway';
-  material.needsUpdate = true;
-  return uniforms;
 }
 
 type VisibilityFadeChannel = 'alpha' | 'color';

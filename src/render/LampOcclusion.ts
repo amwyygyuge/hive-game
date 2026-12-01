@@ -1,4 +1,4 @@
-import type { WallView } from '../contracts';
+import type { SolidView } from '../contracts';
 
 const CELL_SIZE = 0.5;
 const CELL_MARGIN = 0.25;
@@ -9,7 +9,7 @@ const STEP_INDICES = Array.from({ length: 64 }, (_, value) => value + 1);
 interface Grid { columns: number; rows: number; solid: Uint8Array }
 
 /**
- * Rasterises the wall footprints into a coarse XZ grid and marches rays across it, so baked lamp light stops at walls
+ * Rasterises solid footprints into a coarse XZ grid and marches rays across it, so baked lamp light stops at walls
  * instead of pouring into sealed rock and adjacent rooms. Doorway gaps stay open because only wall cells are marked.
  */
 export class LampOcclusion {
@@ -17,13 +17,13 @@ export class LampOcclusion {
   private readonly originX: number;
   private readonly originZ: number;
 
-  constructor(options: { walls: readonly WallView[]; width: number; depth: number }) {
+  constructor(options: { solids: readonly SolidView[]; width: number; depth: number }) {
     this.originX = -options.width / 2;
     this.originZ = -options.depth / 2;
     const columns = Math.ceil(options.width / CELL_SIZE);
     const rows = Math.ceil(options.depth / CELL_SIZE);
     const solid = new Uint8Array(columns * rows);
-    for (const wall of options.walls) {
+    for (const wall of options.solids) {
       const startColumn = Math.max(0, Math.floor((wall.x - wall.width / 2 - CELL_MARGIN - this.originX) / CELL_SIZE));
       const endColumn = Math.min(columns - 1, Math.floor((wall.x + wall.width / 2 + CELL_MARGIN - this.originX) / CELL_SIZE));
       const startRow = Math.max(0, Math.floor((wall.z - wall.depth / 2 - CELL_MARGIN - this.originZ) / CELL_SIZE));

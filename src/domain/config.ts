@@ -53,8 +53,9 @@ export const ENEMY_SPECS: Record<EnemyKind,EnemySpec> = {
   worm:{hp:1800,damage:30,speed:0,xp:60,gold:[300,300],radius:2},
   slug:{hp:3000,damage:15,speed:1.1,xp:60,gold:[300,300],radius:2.2},
 };
+export const BLOCKER_IDS = { gate: -2, arena: -3 } as const;
 export const RULES = {
-  worldSize:80, halfWorld:40, playerRadius:0.4, playerSpeed:4.2, dashDistance:3,
+  worldSize:180, halfWorld:90, playerRadius:0.4, playerSpeed:4.2, dashDistance:3,
   dashDuration:0.15, dashCooldown:2.5, pickupRadius:1.5, executionRange:1.2,
   executionThreshold:0.15, executionHeal:8, executionInvulnerability:0.6,
   magazineRecovery:0.2, comboWindow:3, adrenalineKills:40, slowDuration:3, slowScale:0.35,

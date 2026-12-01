@@ -14,8 +14,8 @@ export function formatTime(seconds: number): string {
 
 export function renderIntro(): string {
   return `<section class="intro" aria-labelledby="intro-title">
-    <div class="eyebrow"><span class="signal-dot"></span> 深层设施 · 最后撤离指令</div>
-    <h1 id="intro-title">深层<br><span>巢穴</span><i>HIVE / BELOW</i></h1>
+    <div class="eyebrow"><span class="signal-dot"></span> 地表封锁区 · 最后撤离指令</div>
+    <h1 id="intro-title">封锁<br><span>街区</span><i>HIVE / BELOW</i></h1>
     <p class="intro-copy">电还亮着。它们还没醒。<br>找到六块电池，带走这里最后的光。</p>
     <button class="primary enter-button" data-action="start" disabled><span>正在接入设施</span><b>↗</b></button>
     <p class="load-status" role="status">初始化渲染引擎…</p>
@@ -24,7 +24,7 @@ export function renderIntro(): string {
   <aside class="briefing" aria-label="行动目标">
     <p class="eyebrow">MISSION BRIEF / 06</p>
     <h2>每带走一束光，<br>黑暗便更近一步。</h2>
-    <ol><li><b>01</b><span>搜集电池<small>杀怪攒金币，购买火力，深入巢穴。</small></span></li>
+    <ol><li><b>01</b><span>搜集电池<small>杀怪攒金币，购买火力，穿过街区。</small></span></li>
     <li><b>02</b><span>承受断电<small>每拔出一块电池，虫群更狂暴。</small></span></li>
     <li><b>03</b><span>活着离开<small>回到南侧大门，守住最后 30 秒。</small></span></li></ol>
     <div class="briefing-controls"><kbd>W A S D</kbd> 移动 <kbd>鼠标</kbd> 瞄准 / 开火<br><kbd>空格</kbd> 冲刺 <kbd>E</kbd> 交互 <kbd>F</kbd> 处决</div>
@@ -76,7 +76,7 @@ export function renderResult(snapshot: GameSnapshot): string {
   const stats = snapshot.stats ?? EMPTY_STATS;
   const accuracy = stats.shotsFired > 0 ? Math.round(stats.shotsHit / stats.shotsFired * 100) : 0;
   return `<section class="modal-content result-panel"><p class="eyebrow">${hasWon ? 'EXTRACTION COMPLETE' : 'SIGNAL LOST'}</p>
-    <h2>${hasWon ? '你带回了光。' : '巢穴记住了你。'}</h2><p class="muted">${hasWon ? '六块电池。最后三十秒。一次生还。' : '这不是安全区。下一次，听清黑暗里的声音。'}</p>
+    <h2>${hasWon ? '你带回了光。' : '街区记住了你。'}</h2><p class="muted">${hasWon ? '六块电池。最后三十秒。一次生还。' : '这不是安全区。下一次，听清黑暗里的声音。'}</p>
     <div class="result-stats"><div><b>${formatTime(snapshot.elapsed)}</b><span>行动时间</span></div><div><b>${snapshot.player.kills}</b><span>击杀</span></div>
     <div><b>${snapshot.batteriesCollected}/6</b><span>回收电池</span></div><div><b>${snapshot.player.level}</b><span>适应等级</span></div>
     <div><b>${accuracy}%</b><span>命中率</span></div><div><b>${Math.round(stats.damageDealt)}</b><span>造成伤害</span></div>

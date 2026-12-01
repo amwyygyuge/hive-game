@@ -1,12 +1,15 @@
-import type { GameSnapshot, Vec2 } from '../contracts';
+import type { GameSnapshot, StreetView, Vec2 } from '../contracts';
+import { ZONE_THEMES, zoneMapTint } from '../domain/ZoneThemes';
 
 const MAP = {
-  size: 208, padding: 12, wall: '#5b6867', floor: '#172325', grid: '#253335',
+  size: 320, padding: 12, wall: '#5b6867', street: '#334244', building: '#202b2c',
+  floor: '#172325', grid: '#253335',
   player: '#edf8ef', objective: '#b3ef71', locked: '#6e7c63', danger: '#d47164',
   shop: '#e4c18b', corpse: '#543338', background: '#091215',
   pointRadius: 3, playerRadius: 4, viewRange: 10,
 } as const;
 
+/** Tactical map draws the actual street network and building footprints, never the retired region rectangles. */
 export class TacticalMap {
   private readonly context: CanvasRenderingContext2D;
   private isExpanded = false;
@@ -34,6 +37,7 @@ export class TacticalMap {
     ctx.translate(MAP.size / 2, MAP.size / 2);
     ctx.scale(scale, scale);
     this.drawStructure(snapshot);
+    this.drawZones(snapshot);
     this.drawObjectives(snapshot, scale);
     this.drawPlayer(snapshot, scale);
     ctx.restore();
@@ -41,16 +45,63 @@ export class TacticalMap {
 
   private drawStructure(snapshot: GameSnapshot): void {
     const ctx = this.context;
-    for (const room of snapshot.world.regions) {
-      ctx.fillStyle = MAP.floor;
-      ctx.fillRect(room.x - room.width / 2, room.z - room.depth / 2, room.width, room.depth);
-      ctx.strokeStyle = MAP.grid;
-      ctx.lineWidth = 0.25;
-      ctx.strokeRect(room.x - room.width / 2, room.z - room.depth / 2, room.width, room.depth);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const street of snapshot.world.streets) {
+      if (street.kind === 'plaza') { this.drawPlaza(street); continue; }
+      ctx.beginPath();
+      for (const [index, point] of street.points.entries()) {
+        if (index === 0) ctx.moveTo(point.x, point.z);
+        else ctx.lineTo(point.x, point.z);
+      }
+      ctx.strokeStyle = MAP.street;
+      ctx.lineWidth = street.width;
+      ctx.stroke();
     }
-    ctx.fillStyle = MAP.wall;
-    for (const wall of snapshot.world.walls) {
-      ctx.fillRect(wall.x - wall.width / 2, wall.z - wall.depth / 2, wall.width, wall.depth);
+    for (const solid of snapshot.world.solids) {
+      ctx.fillStyle = solid.kind === 'building' ? MAP.building : MAP.wall;
+      ctx.fillRect(solid.x - solid.width / 2, solid.z - solid.depth / 2, solid.width, solid.depth);
+      if (solid.kind === 'building') {
+        ctx.strokeStyle = MAP.grid;
+        ctx.lineWidth = 0.18;
+        ctx.strokeRect(solid.x - solid.width / 2, solid.z - solid.depth / 2, solid.width, solid.depth);
+      }
+    }
+  }
+
+  private drawPlaza(street: StreetView): void {
+    const ctx = this.context;
+    ctx.beginPath();
+    for (const [index, point] of street.points.entries()) {
+      if (index === 0) ctx.moveTo(point.x, point.z);
+      else ctx.lineTo(point.x, point.z);
+    }
+    ctx.closePath();
+    ctx.fillStyle = MAP.street;
+    ctx.fill();
+    ctx.strokeStyle = MAP.grid;
+    ctx.lineWidth = 0.25;
+    ctx.stroke();
+  }
+
+  private drawZones(snapshot: GameSnapshot): void {
+    const ctx = this.context;
+    for (const zone of snapshot.world.zones) {
+      const tint = zoneMapTint(zone.id);
+      if (!tint) continue;
+      ctx.fillStyle = tint;
+      ctx.globalAlpha = 0.16;
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.z, zone.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const theme of Object.values(ZONE_THEMES)) {
+      const { x, z } = theme.landmark;
+      ctx.fillStyle = theme.mapTint;
+      ctx.beginPath();
+      ctx.moveTo(x, z - 3.4); ctx.lineTo(x + 2.8, z + 2.3); ctx.lineTo(x - 2.8, z + 2.3);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 

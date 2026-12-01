@@ -26,7 +26,7 @@ export class CombatEffects {
   private stainCursor=0;
   private readonly upAxis=new Vector3(0,1,0);
   private readonly shotColor=new Color();
-  private regions:GameSnapshot['world']['regions']=[];
+  private zones:GameSnapshot['world']['zones']=[];
 
   constructor(scene:Scene,textures:ProceduralTextures,maskOptions:{visibility:VisibilityUniforms;mask:LampLightmapUniforms}) {
     this.geometry.setAttribute('position',new BufferAttribute(this.positions,3));
@@ -50,16 +50,16 @@ export class CombatEffects {
   setPixelRatio(pixelRatio:number):void {(this.points.material as PointsMaterial).size=RENDER.particlePixels*pixelRatio;}
 
   seedScenery(snapshot:GameSnapshot):void {
-    this.regions=snapshot.world.regions;
+    this.zones=snapshot.world.zones;
     this.paintScenery();
   }
 
   private paintScenery():void {
-    for(const region of this.regions) {
-      if(region.width<8||region.depth<8) continue;
-      for(const index of Array.from({length:region.tier*5},(_,i)=>i)) {
-        const x=region.x+Math.sin(index*5.7+region.id)*region.width*0.35;
-        const z=region.z+Math.cos(index*3.3+region.id)*region.depth*0.35;
+    for(const zone of this.zones) {
+      if(zone.radius<8) continue;
+      for(const index of Array.from({length:zone.tier*5},(_,i)=>i)) {
+        const x=zone.x+Math.sin(index*5.7+zone.id)*zone.radius*0.6;
+        const z=zone.z+Math.cos(index*3.3+zone.id)*zone.radius*0.6;
         this.splat({type:'kill',x,z,kind:index%3===0?'bug':'ghoul'});
       }
     }

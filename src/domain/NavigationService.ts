@@ -1,7 +1,7 @@
 import type { Vec2 } from '../contracts';
 import { direction } from './math';
 
-const NAV={size:80,half:40,capacity:12,radiusQuantum:0.1,unreachable:-1} as const;
+const NAV={size:180,half:90,capacity:12,radiusQuantum:0.1,unreachable:-1} as const;
 const OFFSETS=[{x:1,z:0},{x:-1,z:0},{x:0,z:1},{x:0,z:-1}] as const;
 interface NavigationWorld {
   collision(point:Vec2,radius:number):number|null;
@@ -9,12 +9,12 @@ interface NavigationWorld {
   nearestFree(point:Vec2,radius:number):Vec2;
   readonly navigationRevision:number;
 }
-interface Field {cost:Int16Array;used:number}
+interface Field {cost:Int32Array;used:number}
 
 export class NavigationService {
   private readonly fields=new Map<string,Field>();
   private readonly clearances=new Map<number,Uint8Array>();
-  private readonly queue=new Int16Array(NAV.size*NAV.size);
+  private readonly queue=new Int32Array(NAV.size*NAV.size);
   private revision=-1;
   private tick=0;
   private builds=0;
@@ -87,9 +87,9 @@ export class NavigationService {
     this.clearances.set(radius,cells);return cells;
   }
 
-  private build(options:{target:number;radius:number}):Int16Array {
+  private build(options:{target:number;radius:number}):Int32Array {
     this.builds++;
-    const cost=new Int16Array(NAV.size*NAV.size).fill(NAV.unreachable),clear=this.getClearance(options.radius);
+    const cost=new Int32Array(NAV.size*NAV.size).fill(NAV.unreachable),clear=this.getClearance(options.radius);
     const cursor={head:0,tail:1};cost[options.target]=0;this.queue[0]=options.target;
     while(cursor.head<cursor.tail) {
       const current=this.queue[cursor.head++],point=this.point(current);

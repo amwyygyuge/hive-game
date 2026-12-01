@@ -2,8 +2,10 @@ import {
   CanvasTexture, ClampToEdgeWrapping, DataTexture, EquirectangularReflectionMapping, LinearFilter, RepeatWrapping, RGBAFormat,
   SRGBColorSpace, UnsignedByteType, type Texture,
 } from 'three';
+import type { GroundMaterial } from '../domain/ZoneThemes';
 
 const TEXTURE_SIZE = 512;
+const ZONE_TEXTURE_SIZE = 1024;
 const TILE_COUNT = 4;
 const TILE_GRID = TEXTURE_SIZE / TILE_COUNT;
 const NOISE_COUNT = 6400;
@@ -38,6 +40,32 @@ export interface SurfaceMaps {
   readonly roughnessMap: CanvasTexture;
 }
 
+export interface ZoneSurface extends SurfaceMaps {
+  readonly alphaMap: CanvasTexture;
+  readonly metalness: number;
+  readonly normalScale: number;
+}
+
+interface SurfaceProfile {
+  readonly normalStrength: number;
+  readonly roughnessBase: number;
+  readonly roughnessContrast: number;
+  readonly minRoughness: number;
+}
+
+const SURFACE_PROFILES = {
+  default: {
+    normalStrength: NORMAL_STRENGTH, roughnessBase: ROUGHNESS_BASE,
+    roughnessContrast: ROUGHNESS_CONTRAST, minRoughness: MIN_ROUGHNESS,
+  },
+  biomass: { normalStrength: 2.2, roughnessBase: 0.72, roughnessContrast: 0.34, minRoughness: 0.4 },
+  metal: { normalStrength: 3.2, roughnessBase: 0.6, roughnessContrast: 0.36, minRoughness: 0.18 },
+  rock: { normalStrength: 3.6, roughnessBase: 0.98, roughnessContrast: 0.16, minRoughness: 0.72 },
+} as const satisfies Record<'default' | GroundMaterial, SurfaceProfile>;
+
+const ZONE_ALPHA_HOLD = 0.62;
+const ZONE_FLOOR_METALNESS = { biomass: 0, metal: 0.42, rock: 0.02 } as const satisfies Record<GroundMaterial, number>;
+
 type WrapMode = 'repeat' | 'clamp';
 
 /** All runtime-painted textures: tiled floor/wall PBR sets, map-wide grime/wetness, decals, particle sprite, flashlight cookie and the reflection probe source. */
@@ -45,6 +73,7 @@ export class ProceduralTextures {
   private seed = 28741;
   readonly floor: SurfaceMaps;
   readonly wall: SurfaceMaps;
+  readonly zoneFloor: Readonly<Record<GroundMaterial, ZoneSurface>>;
   readonly blood: CanvasTexture;
   readonly particle: CanvasTexture;
   readonly flashlightCookie: CanvasTexture;
@@ -56,6 +85,11 @@ export class ProceduralTextures {
   constructor(private readonly options: { anisotropy: number }) {
     this.floor = this.makeSurface(this.paintFloor());
     this.wall = this.makeSurface(this.paintWall());
+    this.zoneFloor = {
+      biomass: this.makeZoneSurface(this.paintBiomassFloor(), SURFACE_PROFILES.biomass, ZONE_FLOOR_METALNESS.biomass),
+      metal: this.makeZoneSurface(this.paintMetalFloor(), SURFACE_PROFILES.metal, ZONE_FLOOR_METALNESS.metal),
+      rock: this.makeZoneSurface(this.paintRockFloor(), SURFACE_PROFILES.rock, ZONE_FLOOR_METALNESS.rock),
+    };
     this.blood = this.makeBlood();
     this.particle = this.makeParticle();
     this.flashlightCookie = this.makeFlashlightCookie();
@@ -63,6 +97,7 @@ export class ProceduralTextures {
     this.floorMacro = this.makeFloorMacro();
     this.contactShadow = this.makeContactShadow();
     for (const maps of [this.floor, this.wall]) this.textures.push(maps.map, maps.normalMap, maps.roughnessMap);
+    for (const surface of Object.values(this.zoneFloor)) this.textures.push(surface.map, surface.normalMap, surface.roughnessMap, surface.alphaMap);
     this.textures.push(this.blood, this.particle, this.flashlightCookie, this.environment, this.floorMacro, this.contactShadow);
     for (const texture of this.textures) texture.anisotropy = this.options.anisotropy;
   }
@@ -101,8 +136,39 @@ export class ProceduralTextures {
     return { map: this.colorTexture(albedo, 'repeat'), normalMap, roughnessMap };
   }
 
+  private makeZoneSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile, metalness: number): ZoneSurface {
+    const { normalMap, roughnessMap } = this.deriveSurface(albedo, profile);
+    for (const map of [normalMap, roughnessMap]) {
+      map.wrapS = ClampToEdgeWrapping;
+      map.wrapT = ClampToEdgeWrapping;
+    }
+    return {
+      map: this.colorTexture(albedo, 'clamp'),
+      normalMap,
+      roughnessMap,
+      alphaMap: this.makeZoneAlpha(albedo.width),
+      metalness,
+      normalScale: 1,
+    };
+  }
+
+  private makeZoneAlpha(size: number): CanvasTexture {
+    const { canvas, context } = this.canvas(size, size);
+    const center = size / 2;
+    const gradient = context.createRadialGradient(center, center, 0, center, center, center);
+    gradient.addColorStop(0, '#ffffff');
+    gradient.addColorStop(ZONE_ALPHA_HOLD, '#ffffff');
+    gradient.addColorStop(1, '#000000');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, size, size);
+    const texture = new CanvasTexture(canvas);
+    texture.wrapS = ClampToEdgeWrapping;
+    texture.wrapT = ClampToEdgeWrapping;
+    return texture;
+  }
+
   /** One luminance pass feeds both maps: slopes become the normal map, brightness becomes roughness variation. */
-  private deriveSurface(albedo: HTMLCanvasElement): { normalMap: CanvasTexture; roughnessMap: CanvasTexture } {
+  private deriveSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile = SURFACE_PROFILES.default): { normalMap: CanvasTexture; roughnessMap: CanvasTexture } {
     const size = albedo.width;
     const source = albedo.getContext('2d')?.getImageData(0, 0, size, size).data;
     if (!source) throw new Error('无法读取程序化纹理像素');
@@ -117,14 +183,14 @@ export class ProceduralTextures {
     for (const y of Array.from({ length: size }, (_, value) => value)) {
       for (const x of Array.from({ length: size }, (_, value) => value)) {
         const index = (y * size + x) * 4;
-        const dx = (luminance(x + 1, y) - luminance(x - 1, y)) * NORMAL_STRENGTH;
-        const dy = (luminance(x, y + 1) - luminance(x, y - 1)) * NORMAL_STRENGTH;
+        const dx = (luminance(x + 1, y) - luminance(x - 1, y)) * profile.normalStrength;
+        const dy = (luminance(x, y + 1) - luminance(x, y - 1)) * profile.normalStrength;
         const length = Math.hypot(dx, dy, 1);
         normalImage.data[index] = (-dx / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 1] = (dy / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 2] = (1 / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 3] = 255;
-        const value = Math.min(1, Math.max(MIN_ROUGHNESS, ROUGHNESS_BASE - luminance(x, y) * ROUGHNESS_CONTRAST)) * 255;
+        const value = Math.min(1, Math.max(profile.minRoughness, profile.roughnessBase - luminance(x, y) * profile.roughnessContrast)) * 255;
         roughnessImage.data[index] = value;
         roughnessImage.data[index + 1] = value;
         roughnessImage.data[index + 2] = value;
@@ -243,6 +309,154 @@ export class ProceduralTextures {
     context.strokeStyle = '#202c32';
     context.lineWidth = 6;
     context.strokeRect(4, 4, TEXTURE_SIZE - 8, TEXTURE_SIZE - 8);
+    return canvas;
+  }
+
+  private softBlob(context: CanvasRenderingContext2D, x: number, y: number, radius: number, inner: string, outer: string): void {
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, inner);
+    gradient.addColorStop(1, outer);
+    context.fillStyle = gradient;
+    context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2); context.fill();
+  }
+
+  private softEllipse(context: CanvasRenderingContext2D, x: number, y: number, radiusX: number, radiusY: number, angle: number, inner: string, outer: string): void {
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle);
+    context.scale(1, radiusY / radiusX);
+    this.softBlob(context, 0, 0, radiusX, inner, outer);
+    context.restore();
+  }
+
+  /** Wet organic tissue: mottled membranes, pores and slime rather than a tiled grid. */
+  private paintBiomassFloor(): HTMLCanvasElement {
+    const { canvas, context } = this.canvas(ZONE_TEXTURE_SIZE);
+    const size = ZONE_TEXTURE_SIZE;
+    const tissue = ['rgba(84,126,84,0.36)', 'rgba(58,96,62,0.42)', 'rgba(106,144,92,0.28)'] as const;
+    context.fillStyle = '#2e4232';
+    context.fillRect(0, 0, size, size);
+    for (const index of Array.from({ length: 120 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radius = size * (0.015 + this.random() * 0.1);
+      this.softBlob(context, x, y, radius, tissue[index % tissue.length], 'rgba(20,34,24,0)');
+    }
+    for (const index of Array.from({ length: 70 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radiusX = size * (0.02 + this.random() * 0.09);
+      const inner = index % 2 === 0 ? 'rgba(14,26,18,0.32)' : 'rgba(22,36,24,0.28)';
+      this.softEllipse(context, x, y, radiusX, radiusX * (0.25 + this.random() * 0.5), this.random() * Math.PI * 2, inner, 'rgba(14,26,18,0)');
+    }
+    for (const index of Array.from({ length: 42 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radius = size * (0.02 + this.random() * 0.07);
+      const inner = index % 3 === 0 ? 'rgba(120,168,96,0.12)' : 'rgba(120,168,96,0.07)';
+      this.softBlob(context, x, y, radius, inner, 'rgba(120,168,96,0)');
+    }
+    for (const index of Array.from({ length: 280 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radius = 1.5 + this.random() * (index % 5 === 0 ? 14 : 9);
+      this.softBlob(context, x, y, radius, 'rgba(6,14,8,0.58)', 'rgba(6,14,8,0)');
+      this.softBlob(context, x - radius * 0.22, y - radius * 0.22, radius * 0.5, 'rgba(112,168,104,0.1)', 'rgba(112,168,104,0)');
+    }
+    for (const index of Array.from({ length: 520 }, (_, value) => value)) {
+      context.fillStyle = index % 2 === 0 ? 'rgba(10,20,12,0.16)' : 'rgba(122,160,108,0.07)';
+      context.fillRect(this.random() * size, this.random() * size, 1 + this.random() * 2, 1 + this.random() * 2);
+    }
+    return canvas;
+  }
+
+  /** Worn steel deck: filled plates with bevels and rivets, then rust, oil and scratches as material wear. */
+  private paintMetalFloor(): HTMLCanvasElement {
+    const { canvas, context } = this.canvas(ZONE_TEXTURE_SIZE);
+    const size = ZONE_TEXTURE_SIZE;
+    const plates = 5;
+    const gap = size * 0.008;
+    const plate = (size - gap * (plates + 1)) / plates;
+    context.fillStyle = '#211e18';
+    context.fillRect(0, 0, size, size);
+    for (const row of Array.from({ length: plates }, (_, value) => value)) {
+      for (const column of Array.from({ length: plates }, (_, value) => value)) {
+        const x = gap + column * (plate + gap), y = gap + row * (plate + gap);
+        const shade = 0.9 + this.random() * 0.2;
+        context.fillStyle = `rgb(${Math.round(86 * shade)},${Math.round(83 * shade)},${Math.round(78 * shade)})`;
+        context.fillRect(x, y, plate, plate);
+        const bevel = context.createLinearGradient(x, y, x + plate, y + plate);
+        bevel.addColorStop(0, 'rgba(255,244,218,0.18)');
+        bevel.addColorStop(0.45, 'rgba(255,255,255,0)');
+        bevel.addColorStop(1, 'rgba(0,0,0,0.34)');
+        context.fillStyle = bevel;
+        context.fillRect(x, y, plate, plate);
+        const brushed = context.createLinearGradient(x, y, x, y + plate);
+        brushed.addColorStop(0, 'rgba(255,255,255,0.04)');
+        brushed.addColorStop(0.5, 'rgba(0,0,0,0.04)');
+        brushed.addColorStop(1, 'rgba(255,255,255,0.02)');
+        context.fillStyle = brushed;
+        context.fillRect(x, y, plate, plate);
+        for (const [cornerX, cornerY] of [[0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]] as const) {
+          const rivetX = x + plate * cornerX, rivetY = y + plate * cornerY;
+          this.softBlob(context, rivetX, rivetY, plate * 0.022, 'rgba(20,18,14,0.55)', 'rgba(20,18,14,0)');
+          this.softBlob(context, rivetX - plate * 0.006, rivetY - plate * 0.006, plate * 0.012, 'rgba(210,190,150,0.3)', 'rgba(210,190,150,0)');
+        }
+      }
+    }
+    for (const index of Array.from({ length: 30 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radius = size * (0.012 + this.random() * (index % 4 === 0 ? 0.07 : 0.045));
+      this.softBlob(context, x, y, radius, 'rgba(122,62,30,0.3)', 'rgba(80,40,20,0)');
+    }
+    for (const index of Array.from({ length: 18 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radius = size * (0.015 + this.random() * 0.04) * (index % 3 === 0 ? 1.3 : 1);
+      this.softBlob(context, x, y, radius, 'rgba(6,7,6,0.35)', 'rgba(6,7,6,0)');
+    }
+    for (const index of Array.from({ length: 34 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      context.strokeStyle = index % 3 === 0 ? 'rgba(214,202,170,0.16)' : 'rgba(214,202,170,0.08)';
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x + (this.random() - 0.5) * 42, y + (this.random() - 0.5) * 42);
+      context.stroke();
+    }
+    return canvas;
+  }
+
+  /** Broken ground: rock patches, gravel and soft dark crevices, with red dust settling in the low spots. */
+  private paintRockFloor(): HTMLCanvasElement {
+    const { canvas, context } = this.canvas(ZONE_TEXTURE_SIZE);
+    const size = ZONE_TEXTURE_SIZE;
+    const rocks = ['rgba(170,142,110,0.6)', 'rgba(120,96,74,0.55)', 'rgba(190,158,120,0.45)'] as const;
+    context.fillStyle = '#7d6147';
+    context.fillRect(0, 0, size, size);
+    for (const index of Array.from({ length: 90 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radius = size * (0.015 + this.random() * 0.09);
+      this.softBlob(context, x, y, radius, rocks[index % rocks.length], 'rgba(24,18,14,0)');
+    }
+    for (const index of Array.from({ length: 260 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radiusX = size * (0.002 + this.random() * 0.012);
+      const radiusY = radiusX * (0.5 + this.random() * 0.9);
+      context.fillStyle = index % 4 === 0 ? 'rgba(214,178,136,0.4)' : 'rgba(58,44,34,0.4)';
+      context.beginPath();
+      context.ellipse(x, y, radiusX, radiusY, this.random() * Math.PI * 2, 0, Math.PI * 2);
+      context.fill();
+    }
+    for (const index of Array.from({ length: 24 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radiusX = size * (0.02 + this.random() * 0.08) * (index % 3 === 0 ? 1.35 : 1);
+      this.softEllipse(context, x, y, radiusX, radiusX * (0.12 + this.random() * 0.22), this.random() * Math.PI * 2, 'rgba(8,6,5,0.5)', 'rgba(8,6,5,0)');
+    }
+    for (const index of Array.from({ length: 26 }, (_, value) => value)) {
+      const x = this.random() * size, y = this.random() * size;
+      const radius = size * (0.02 + this.random() * 0.06) * (index % 3 === 0 ? 1.4 : 1);
+      this.softBlob(context, x, y, radius, 'rgba(255,92,58,0.055)', 'rgba(255,92,58,0)');
+    }
+    for (const index of Array.from({ length: 700 }, (_, value) => value)) {
+      context.fillStyle = index % 3 === 0 ? 'rgba(200,166,124,0.24)' : 'rgba(22,16,12,0.28)';
+      context.fillRect(this.random() * size, this.random() * size, 1 + this.random() * 2.5, 1 + this.random() * 2.5);
+    }
     return canvas;
   }
 

@@ -2,11 +2,11 @@ import {
   BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DoubleSide, DynamicDrawUsage, LinearFilter, Mesh, MeshBasicMaterial,
   OrthographicCamera, Scene, WebGLRenderTarget, type Texture, type WebGLRenderer,
 } from 'three';
-import type { BlockerView, Vec2 } from '../contracts';
-import { Sight, type SightOccluder } from '../domain/Sight';
+import type { BlockerView, SolidView, Vec2 } from '../contracts';
+import { Sight } from '../domain/Sight';
 
-const MASK_RESOLUTION = 512;
-// Sub-texel movement (0.156m/texel over the 80m map) would only re-rasterise identical shadows.
+const MASK_RESOLUTION = 1024;
+// Sub-texel movement (0.176 m/texel over the 180 m map) would only re-rasterise identical shadows.
 const RECOMPUTE_DISTANCE = 0.05;
 const CAMERA_HEIGHT = 10;
 const CAMERA_NEAR = 0.1;
@@ -30,7 +30,7 @@ export class VisibilityMask {
   private readonly mesh: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly player: Vec2 = { x: 0, z: 0 };
   private sight: Sight | null = null;
-  private walls: readonly SightOccluder[] | null = null;
+  private solids: readonly SolidView[] | null = null;
   private blockerKey = '';
   private hasPlayer = false;
   private positions: Float32Array = new Float32Array(0);
@@ -63,9 +63,9 @@ export class VisibilityMask {
     this.scene.add(this.mesh);
   }
 
-  update(options: { renderer: WebGLRenderer; player: Vec2; walls: readonly SightOccluder[]; blockers: readonly BlockerView[] }): void {
+  update(options: { renderer: WebGLRenderer; player: Vec2; solids: readonly SolidView[]; blockers: readonly BlockerView[] }): void {
     const blockerKey = options.blockers.filter(blocker => blocker.active).map(blocker => `${blocker.x}:${blocker.z}:${blocker.width}:${blocker.depth}`).join('|');
-    const isOccludersChanged = options.walls !== this.walls || blockerKey !== this.blockerKey;
+    const isOccludersChanged = options.solids !== this.solids || blockerKey !== this.blockerKey;
     const isMoved = !this.hasPlayer || Math.hypot(options.player.x - this.player.x, options.player.z - this.player.z) > RECOMPUTE_DISTANCE;
     if (!isOccludersChanged && !isMoved) return;
     if (isOccludersChanged) this.rebuildOccluders(options, blockerKey);
@@ -86,11 +86,11 @@ export class VisibilityMask {
     this.target.dispose();
   }
 
-  private rebuildOccluders(options: { walls: readonly SightOccluder[]; blockers: readonly BlockerView[] }, blockerKey: string): void {
-    this.walls = options.walls;
+  private rebuildOccluders(options: { solids: readonly SolidView[]; blockers: readonly BlockerView[] }, blockerKey: string): void {
+    this.solids = options.solids;
     this.blockerKey = blockerKey;
     const activeBlockers = options.blockers.filter(blocker => blocker.active);
-    this.sight = new Sight({ occluders: [...options.walls, ...activeBlockers], radius: Math.hypot(this.width, this.depth) });
+    this.sight = new Sight({ occluders: [...options.solids, ...activeBlockers], radius: Math.hypot(this.width, this.depth) });
     this.allocateGeometry(this.sight.maxVertices);
   }
 

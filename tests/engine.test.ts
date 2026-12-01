@@ -37,23 +37,28 @@ test('spatial queries deduplicate large bodies, follow moves, and remove dead en
 test('indexed wall rays agree with direct slab tests across different rooms',()=>{
   const world=new World();
   for(const [from,to] of [[{x:0,z:28},{x:0,z:0}],[{x:0,z:20},{x:8,z:20}],[{x:-28,z:6},{x:28,z:-15}]] as const) {
-    const expected=world.layout.walls.reduce((nearest,wall)=>Math.min(nearest,boxHit({from,to,...wall})),Infinity);
+    const expected=world.layout.solids.reduce((nearest:number,solid)=>Math.min(nearest,boxHit({from,to,...solid})),Infinity);
     assert.equal(world.ray(from,to).t,expected);
   }
 });
 
-test('navigation observes dynamic doors and invalidates cached fields',()=>{
+test('navigation observes dynamic blockers and invalidates cached fields',()=>{
   const world=new World(),from={x:0,z:28},to={x:0,z:6};
-  const door={id:1,x:0,z:17,width:6,depth:1,active:false};world.blockers.push(door);world.syncBlockers();
+  const door={id:1,x:0,z:20,width:world.layout.width,depth:0.8,active:false};world.blockers.push(door);world.syncBlockers();
   assert.ok(world.navigation.distance(from,{to,radius:0.4})>0);
   door.active=true;world.syncBlockers();assert.equal(world.navigation.distance(from,{to,radius:0.4}),-1);
   door.active=false;world.syncBlockers();assert.ok(world.navigation.distance(from,{to,radius:0.4})>0);
 });
 
 test('navigation clearance rejects passages too narrow for the body',()=>{
-  const world=new World(),from={x:0,z:28},to={x:0,z:6};
+  const world=new World(),from={x:0,z:10},to={x:0,z:30};
+  world.blockers.push(
+    {id:1,x:-5,z:20,width:9,depth:10,active:true},
+    {id:2,x:5,z:20,width:9,depth:10,active:true},
+  );
+  world.syncBlockers();
   assert.ok(world.navigation.distance(from,{to,radius:0.4})>0);
-  assert.equal(world.navigation.distance(from,{to,radius:3.2}),-1);
+  assert.equal(world.navigation.distance(from,{to,radius:5}),-1);
 });
 
 test('different navigation destinations coexist in the bounded cache',()=>{
@@ -99,7 +104,7 @@ test('player shot event and projectile share the authoritative muzzle and shot I
 });
 
 test('gun muzzle cannot project a bullet through a nearby wall',()=>{
-  const run=runFixture();run.enemies.length=0;run.spatial.clear();run.player.x=2.5;run.player.z=20;run.player.angle=Math.PI/2;run.player.weapon='rocket';
+  const run=runFixture();run.enemies.length=0;run.spatial.clear();run.player.x=0;run.player.z=82.5;run.player.angle=0;run.player.weapon='rocket';
   run.combat.shoot();assert.equal(run.projectiles.length,0);
 });
 

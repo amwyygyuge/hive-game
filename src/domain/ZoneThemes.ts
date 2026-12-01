@@ -1,0 +1,94 @@
+import type { Vec2, ZoneView } from '../contracts';
+
+export interface LandmarkTheme {
+  readonly x: number;
+  readonly z: number;
+  readonly height: number;
+  readonly color: number;
+  readonly label: string;
+}
+
+export type GroundMaterial = 'biomass' | 'metal' | 'rock';
+
+/** Authored visual identity for a district zone; the sample set covers west hive, east reactor and north mine. */
+export interface ZoneTheme {
+  readonly id: number;
+  readonly label: string;
+  readonly mapTint: string;
+  readonly groundMaterial: GroundMaterial;
+  readonly lampColor: number;
+  readonly buildingTint: number;
+  readonly landmark: LandmarkTheme;
+}
+
+export const ZONE_THEMES: Readonly<Record<number, ZoneTheme>> = {
+  2: {
+    id: 2,
+    label: '西巢母丘',
+    mapTint: '#4dff8c',
+    groundMaterial: 'biomass',
+    lampColor: 0xa6edb8,
+    buildingTint: 0xd0f4d8,
+    landmark: { x: -36, z: -20, height: 7.07, color: 0x54ff8a, label: '巢母丘' },
+  },
+  3: {
+    id: 3,
+    label: '东反应堆',
+    mapTint: '#ffa24a',
+    groundMaterial: 'metal',
+    lampColor: 0xffc27a,
+    buildingTint: 0xf6e0c6,
+    landmark: { x: 34, z: -6, height: 9.35, color: 0xff8440, label: '冷却塔' },
+  },
+  11: {
+    id: 11,
+    label: '北环井架',
+    mapTint: '#ff5a3c',
+    groundMaterial: 'rock',
+    lampColor: 0xff8066,
+    buildingTint: 0xf8d0c4,
+    landmark: { x: -14, z: -70, height: 14.65, color: 0xff5a3c, label: '井架' },
+  },
+};
+
+/** Smallest containing zone wins, matching SitePlan.zoneAt, then resolves its visual theme. */
+export function zoneThemeAt(point: Vec2, zones: readonly ZoneView[]): ZoneTheme | undefined {
+  const zone = zones
+    .filter(candidate => Math.hypot(point.x - candidate.x, point.z - candidate.z) <= candidate.radius)
+    .sort((first, second) => first.radius - second.radius)[0];
+  return zone ? ZONE_THEMES[zone.id] : undefined;
+}
+
+/** Zones without a full visual theme still participate in the floor material pass. */
+const EXTRA_GROUND_MATERIALS: Readonly<Partial<Record<number, GroundMaterial>>> = {
+  0: 'metal',
+  1: 'metal',
+  4: 'biomass',
+  5: 'rock',
+  6: 'metal',
+  7: 'metal',
+  8: 'metal',
+  9: 'rock',
+  10: 'metal',
+};
+
+export function zoneGroundMaterial(zoneId: number): GroundMaterial | undefined {
+  return ZONE_THEMES[zoneId]?.groundMaterial ?? EXTRA_GROUND_MATERIALS[zoneId];
+}
+
+/** Zones without a full theme still get a map tint that matches their floor material and lighting. */
+const EXTRA_MAP_TINTS: Readonly<Partial<Record<number, string>>> = {
+  0: '#e6c17a',
+  1: '#9fb4c4',
+  4: '#6fe08a',
+  5: '#d68b5a',
+  6: '#8fd3c0',
+  7: '#8fa9b8',
+  8: '#a0b6c6',
+  9: '#b88a63',
+  10: '#d0a46a',
+};
+
+export function zoneMapTint(zoneId: number): string | undefined {
+  return ZONE_THEMES[zoneId]?.mapTint ?? EXTRA_MAP_TINTS[zoneId];
+}

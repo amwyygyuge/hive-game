@@ -97,7 +97,7 @@ export class GameHud {
     const button = this.overlay.querySelector<HTMLButtonElement>('[data-action="start"]');
     if (!button) return;
     button.disabled = false;
-    button.innerHTML = '<span>进入巢穴</span><b>↗</b>';
+    button.innerHTML = '<span>进入街区</span><b>↗</b>';
     this.setLoading('设施已接入 · 点击开始并启用声音');
   }
 
@@ -149,13 +149,13 @@ export class GameHud {
   private renderShell(): string {
     return `<div id="viewport" tabindex="0" aria-label="游戏场景：WASD 移动，鼠标瞄准射击"></div>
       <div class="screen-grain" aria-hidden="true"></div><div class="damage-vignette" aria-hidden="true"></div>
-      <header class="brand-bar"><a href="./" aria-label="深层巢穴首页">HIVE<span>/</span>BELOW</a><span class="build-label">深层巢穴 · 生存协议</span>
+      <header class="brand-bar"><a href="./" aria-label="封锁街区首页">HIVE<span>/</span>BELOW</a><span class="build-label">地表封锁区 · 生存协议</span>
       <div class="header-actions"><button class="icon-button" data-action="pause" aria-label="暂停游戏">Ⅱ</button><button class="icon-button" data-ui="audio" aria-label="声音设置" aria-expanded="false">声音</button></div></header>
       <section class="audio-panel" hidden aria-label="声音设置"><h2>声音控制</h2>${(['music', 'effects', 'ambience'] as const).map((channel) => `<label>${{ music: '配乐', effects: '音效', ambience: '环境' }[channel]}<input type="range" min="0" max="1" step="0.05" value="${this.levels[channel]}" data-channel="${channel}" aria-label="${channel}" /></label>`).join('')}<label class="mute-control"><input type="checkbox" data-channel="isMuted" ${this.levels.isMuted?'checked':''}/> 总静音</label><p>首次点击进入后启用声音。</p></section>
       <div id="hud" hidden>
         <section class="objective"><p class="eyebrow">PRIMARY OBJECTIVE</p><h2 data-hud="objective">回收供能电池</h2><div class="battery-track" data-hud="batteries"></div><p class="power-stage" data-hud="power"></p><p data-hud="gate">六块电池，一条生路。</p></section>
         <section class="run-info"><span data-hud="region"></span><b data-hud="time">00:00</b><span data-hud="kills">0 击杀</span></section>
-        <section class="map-panel"><div class="map-heading"><span>设施平面图</span><button data-ui="map" aria-label="展开战术地图">TAB ↗</button></div><canvas id="tactical-map" aria-label="设施地图：绿色电池，金色补给，白色玩家"></canvas><div class="map-legend"><span>● 电池</span><span>● 补给</span><span>▲ 你</span></div></section>
+        <section class="map-panel"><div class="map-heading"><span>街区平面图</span><button data-ui="map" aria-label="展开战术地图">TAB ↗</button></div><canvas id="tactical-map" aria-label="街区地图：绿色电池，金色补给，白色玩家"></canvas><div class="map-legend"><span>● 电池</span><span>● 补给</span><span>▲ 你</span></div></section>
         <section class="vitals"><div class="health-line"><span>生命体征</span><strong data-hud="health"></strong></div><div class="meter health-meter"><i data-hud="health-bar"></i></div><div class="xp-line"><span data-hud="level"></span><div class="meter xp-meter"><i data-hud="xp-bar"></i></div><span data-hud="xp"></span></div><div class="ability-line"><span data-hud="dash"></span><span data-hud="adrenaline"></span></div></section>
         <section class="weapon-hud" data-hud="weapon-panel"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><div class="reload-meter" data-hud="reload-meter" hidden><i data-hud="reload-bar"></i></div><small data-hud="reload"></small><span class="wallet" data-hud="coins"></span></section>
         <section class="combo-hud" data-hud="combo" hidden><span data-hud="combo-text"></span><div class="meter combo-meter"><i data-hud="combo-bar"></i></div></section>
@@ -315,7 +315,7 @@ export class GameHud {
     this.updateBatteryTrack(snapshot);
     this.elements.power.textContent = `${powerStage(snapshot.batteriesCollected).name} · ${snapshot.batteriesCollected} / ${RULES.batteries}`;
     this.elements.objective.textContent = snapshot.gatePhase === 'locked' ? '回收供能电池' : '返回大门 · 准备撤离';
-    const gateText = { locked: '拔出电池会让巢穴断电。', opening: `虫群狂暴 · 开门剩余 ${Math.ceil(snapshot.gateRemaining)} 秒`, open: '大门已开！穿过南侧出口。' };
+    const gateText = { locked: '拔出电池会让街区断电。', opening: `虫群狂暴 · 开门剩余 ${Math.ceil(snapshot.gateRemaining)} 秒`, open: '大门已开！穿过南侧出口。' };
     this.elements.gate.textContent = this.formatHint(snapshot.batteriesCollected === 6 && snapshot.gatePhase === 'locked' ? '六块已齐，返回南侧大门按 E 安装。' : gateText[snapshot.gatePhase]);
     this.elements.hint.textContent = this.formatHint(this.getInteractionHint(snapshot));
   }

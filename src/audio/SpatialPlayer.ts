@@ -1,4 +1,4 @@
-import type { Vec2, WallView } from '../contracts';
+import type { SolidView, Vec2 } from '../contracts';
 import { unit } from './SampleSynth';
 import { AudioGraph } from './AudioGraph';
 import { SoundBank } from './SoundBank';
@@ -21,7 +21,7 @@ interface Voice { source: AudioBufferSourceNode; nodes: readonly AudioNode[]; pr
 /** Top-down equal-power stereo, inverse-square distance, and slab-tested wall occlusion. */
 export class SpatialPlayer {
   private listener: Vec2 = { x: 0, z: 0 };
-  private walls: readonly WallView[] = [];
+  private solids: readonly SolidView[] = [];
   private readonly voices = new Set<Voice>();
   private readonly lastPlayed = new Map<SoundId, number>();
   private rate = 1;
@@ -32,9 +32,9 @@ export class SpatialPlayer {
     this.right = { x: options.screenRight.x / magnitude, z: options.screenRight.z / magnitude };
   }
   get activeVoices(): number { return this.voices.size; }
-  setScene(options: { listener: Vec2; walls: readonly WallView[]; rate: number }): void {
+  setScene(options: { listener: Vec2; solids: readonly SolidView[]; rate: number }): void {
     this.listener = options.listener;
-    this.walls = options.walls;
+    this.solids = options.solids;
     this.rate = options.rate;
   }
   mix(position: Vec2, range: number): SpatialMix {
@@ -42,7 +42,7 @@ export class SpatialPlayer {
     const dz = position.z - this.listener.z;
     const distance = Math.hypot(dx, dz);
     const falloff = (1 - unit(distance / range)) ** 1.2 / (1 + (distance / REFERENCE_DISTANCE) ** 1.2);
-    const blocked = distance > 0.5 && this.walls.some((wall) => this.intersects({ source: position, wall }));
+    const blocked = distance > 0.5 && this.solids.some((solid) => this.intersects({ source: position, solid }));
     return {
       gain: falloff * (blocked ? WALL_GAIN : 1),
       pan: Math.max(-0.95, Math.min(0.95, (dx * this.right.x + dz * this.right.z) / Math.max(3, distance))),
@@ -94,8 +94,8 @@ export class SpatialPlayer {
     this.release(candidate);
     return true;
   }
-  private intersects(options: { source: Vec2; wall: WallView }): boolean {
-    const wall = options.wall;
+  private intersects(options: { source: Vec2; solid: SolidView }): boolean {
+    const wall = options.solid;
     const x = this.slab({ origin: this.listener.x, delta: options.source.x - this.listener.x, center: wall.x, half: wall.width / 2 });
     const z = this.slab({ origin: this.listener.z, delta: options.source.z - this.listener.z, center: wall.z, half: wall.depth / 2 });
     return Math.max(x[0], z[0], 0.015) < Math.min(x[1], z[1], 0.985);

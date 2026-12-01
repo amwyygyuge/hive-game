@@ -29,14 +29,26 @@ export interface EnemyView extends Vec2 {
 }
 export interface ProjectileView extends Vec2 { id: number; previous: Vec2; angle: number; radius: number; isEnemy: boolean; isRocket: boolean; life: number }
 export interface PickupView extends Vec2 { id: number; kind: 'coin' | 'ammo' | 'health'; value: number }
-export interface BatteryView extends Vec2 { id: number; isCollected: boolean; isAvailable: boolean; guardianId: number | null; label: string }
+export interface BatteryView extends Vec2 { id: number; isCollected: boolean; isAvailable: boolean; guardianId: number | null; label: string; zoneId: number }
 export interface HazardView extends Vec2 { id: number; kind: 'acid' | 'fire' | 'slime' | 'water' | 'warning'; radius: number; remaining: number }
 export interface PropView extends Vec2 { id: number; kind: 'barrel' | 'electric' | 'door' | 'crate'; hp: number; maxHp: number; isActive: boolean; angle: number }
-export interface WallView extends Vec2 { width: number; depth: number; height: number }
-export interface RegionView extends Vec2 { id: number; name: string; subtitle: string; width: number; depth: number; tier: number }
+export interface SolidView extends Vec2 { width: number; depth: number; height: number; kind: 'building' | 'barrier' }
+export interface BuildingView extends Vec2 {
+  model: string; width: number; depth: number; height: number; quarterTurns: 0 | 1 | 2 | 3; role: string; scaleY?: number;
+}
+export type StreetKind = 'avenue' | 'cross' | 'alley' | 'spur' | 'fork' | 'plaza';
+export interface StreetView { points: readonly Vec2[]; width: number; kind: StreetKind }
+export interface ZoneView extends Vec2 {
+  id: number; name: string; subtitle: string; tier: number; radius: number; isAlwaysLit: boolean;
+}
+export interface LampView extends Vec2 { zone: number; isAlarm: boolean; gain: number }
 export interface Decoration extends Vec2 { model: string; angle: number; scale: number }
-export interface BlockerView { x: number; z: number; width: number; depth: number; active: boolean }
-export interface WorldLayout { width: number; depth: number; spawn: Vec2; shop: Vec2; gate: Vec2; exit: Vec2; walls: WallView[]; blockers: BlockerView[]; regions: RegionView[]; decorations: Decoration[] }
+export interface BlockerView extends Vec2 { id: number; width: number; depth: number; active: boolean }
+export interface WorldLayout {
+  width: number; depth: number; spawn: Vec2; shop: Vec2; gate: Vec2; exit: Vec2;
+  streets: StreetView[]; buildings: BuildingView[]; zones: ZoneView[]; lamps: LampView[];
+  solids: SolidView[]; blockers: BlockerView[]; decorations: Decoration[];
+}
 export interface RunStatsView {
   shotsFired: number; shotsHit: number; damageDealt: number; damageTaken: number;
   maxCombo: number; lastCause: string;

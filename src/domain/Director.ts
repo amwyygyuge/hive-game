@@ -7,10 +7,16 @@ const ENCOUNTERS: {kind:EnemyKind;x:number;z:number;tier:number}[] = [
   {kind:'bug',x:0,z:20,tier:1},{kind:'bug',x:-4,z:11,tier:1},{kind:'bug',x:6,z:9,tier:1},
   {kind:'aphid',x:-6,z:3,tier:1},{kind:'parasite',x:7,z:0,tier:1},{kind:'centipede',x:-25,z:5,tier:2},
   {kind:'spider',x:-29,z:1,tier:2},{kind:'corpseSpider',x:24,z:7,tier:2},{kind:'wasp',x:32,z:2,tier:2},
-  {kind:'mantis',x:29,z:12,tier:2},{kind:'crab',x:-32,z:11,tier:2},{kind:'beetle',x:0,z:-10,tier:2},
-  {kind:'moth',x:-23,z:-17,tier:3},{kind:'ghoul',x:21,z:-17,tier:3},{kind:'jellyfish',x:30,z:-11,tier:3},
-  {kind:'eel',x:-34,z:6,tier:2},{kind:'mimic',x:25,z:10,tier:2},
-  {kind:'slug',x:0,z:-25,tier:3},{kind:'worm',x:7,z:-33,tier:3},
+  {kind:'mantis',x:29,z:12,tier:2},{kind:'crab',x:-32,z:11,tier:2},{kind:'beetle',x:12,z:-6,tier:2},
+  {kind:'moth',x:-18,z:-14,tier:3},{kind:'ghoul',x:21,z:-17,tier:3},{kind:'jellyfish',x:30,z:-11,tier:3},
+  {kind:'eel',x:24,z:8,tier:2},{kind:'mimic',x:25,z:10,tier:2},
+  {kind:'bug',x:0,z:70,tier:1},{kind:'bug',x:-20,z:55,tier:1},{kind:'bug',x:20,z:55,tier:1},
+  {kind:'aphid',x:-45,z:55,tier:1},{kind:'aphid',x:45,z:55,tier:1},
+  {kind:'spider',x:-60,z:30,tier:2},{kind:'spider',x:60,z:30,tier:2},
+  {kind:'wasp',x:-60,z:-20,tier:2},{kind:'wasp',x:60,z:-20,tier:2},
+  {kind:'ghoul',x:-30,z:-50,tier:3},{kind:'ghoul',x:30,z:-50,tier:3},
+  {kind:'moth',x:-20,z:-70,tier:3},{kind:'moth',x:20,z:-70,tier:3},
+  {kind:'slug',x:0,z:-70,tier:3},{kind:'worm',x:0,z:-86,tier:3},
 ];
 const POOLS:Record<number,readonly EnemyKind[]> = {
   1:['bug','bug','aphid','spider','parasite'],
@@ -45,7 +51,7 @@ export class Director {
     this.spawnTimer=RULES.spawnInterval*Math.pow(0.92,this.run.snapshot.batteriesCollected);
     const ambient=this.run.enemies.filter(enemy=>!enemy.isDead&&enemy.patrol).length;
     if(ambient>=RULES.ambientCap) return;
-    const region=this.run.world.region(this.run.player),tier=region.tier;
+    const zone=this.run.world.region(this.run.player),tier=zone.tier;
     const point=this.chooseSpawn(this.run.player);
     const kind=this.run.random.pick(POOLS[tier]);
     const isElite=this.eliteTimer<=0&&this.run.snapshot.batteriesCollected>=SPAWN.patrolThreshold;
@@ -60,11 +66,11 @@ export class Director {
       const point=this.run.world.nearestFree({x:around.x+Math.sin(angle)*radius,z:around.z+Math.cos(angle)*radius});
       if(distance(point,around)>SPAWN.minDistance) return point;
     }
-    return this.run.world.nearestFree({x:0,z:10});
+    return this.run.world.nearestFree({x:0,z:70});
   }
 
   gateWave(options:{isElite:boolean;sequence:number}):void {
-    const points=[{x:0,z:18},{x:-10,z:25},{x:10,z:25}];
+    const points=[{x:0,z:74},{x:-10,z:70},{x:10,z:70}];
     const point=points[options.sequence%points.length];
     const kind=options.sequence%2===0?'bug':'spider';
     const enemy=this.run.creatures.spawn({...point,kind,tier:2,elite:options.isElite,patrol:true});

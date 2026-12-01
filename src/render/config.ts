@@ -3,7 +3,7 @@ import type { EnemyKind, WeaponId } from '../contracts';
 export const MODEL = {
   player: 'base-commander', battery: 'battery-bank-b4d362', shop: 'field-console-a92adc',
   gate: 'barred-cell-door-571e9c', barrel: 'oil-drum-386c30', electric: 'site-generator-298792',
-  door: 'iron-bound-door-e0e953', crate: 'ammo-crate-ee3ec0',
+  door: 'iron-bound-door-e0e953', crate: 'ammo-crate-ee3ec0', barrier: 'formwork-wall-panel-run-52e9f5',
 } as const;
 export const ENEMY_MODELS: Record<EnemyKind, string> = {
   bug: 'alien-hive-bug-base', aphid: 'green-aphid-base', parasite: 'green-aphid-base',

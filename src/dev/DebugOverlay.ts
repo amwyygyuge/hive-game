@@ -33,7 +33,7 @@ export class DebugOverlay {
     const muzzle=getMuzzle(snapshot.player,snapshot.player.weapon);this.circle(muzzle,0.12);
     this.line(snapshot.player,muzzle);
     this.circle(snapshot.player,WEAPONS[snapshot.player.weapon].noise*(snapshot.player.silenced?0.2:1));
-    for(const wall of snapshot.world.walls) this.box(wall);
+    for(const solid of snapshot.world.solids) this.box(solid);
     for(const prop of snapshot.props) {if(prop.kind==='door'&&prop.isActive) this.box({...prop,width:5.6,depth:0.6});}
     for(const enemy of snapshot.enemies) {
       if(enemy.isDead||Math.hypot(enemy.x-snapshot.player.x,enemy.z-snapshot.player.z)>25) continue;

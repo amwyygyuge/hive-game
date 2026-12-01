@@ -1,4 +1,4 @@
-import type { AudioLevels, GameEvent, GameSnapshot, WallView } from '../contracts';
+import type { AudioLevels, GameEvent, GameSnapshot, SolidView } from '../contracts';
 import { AudioGraph, GlobalEffects } from './AudioGraph';
 import { SoundBank } from './SoundBank';
 import { SpatialPlayer } from './SpatialPlayer';
@@ -26,8 +26,8 @@ export class AudioDirector {
   private isUnlocked=false;
   private isDisposed=false;
   private lastRun=-1;
-  private wallKey='';
-  private readonly walls:WallView[]=[];
+  private solidKey='';
+  private readonly solids:SolidView[]=[];
 
   constructor(private readonly options:AudioDirectorOptions={}) {
     document.addEventListener('visibilitychange',()=>{if(document.hidden) this.suspend();},{signal:this.lifecycle.signal});
@@ -57,23 +57,23 @@ export class AudioDirector {
 
   update(snapshot:GameSnapshot,events:readonly GameEvent[]):void {
     if(!this.graph||!this.player||!this.music||!this.soundscape||!this.events||!this.isUnlocked) return;
-    if(snapshot.runId!==this.lastRun) {this.reset();this.lastRun=snapshot.runId;this.wallKey='';}
+    if(snapshot.runId!==this.lastRun) {this.reset();this.lastRun=snapshot.runId;this.solidKey='';}
     if(snapshot.phase==='paused'||snapshot.phase==='upgrade'||document.hidden) {this.events.remember(snapshot);this.suspend();return;}
     if(this.context?.state!=='running') {this.events.remember(snapshot);return;}
     const state=this.score.update(snapshot,events),effect=this.effects.read(this.graph.context.currentTime);
-    this.updateWalls(snapshot);
-    this.player.setScene({listener:snapshot.player,walls:this.walls,rate:effect.rate});
+    this.updateSolids(snapshot);
+    this.player.setScene({listener:snapshot.player,solids:this.solids,rate:effect.rate});
     this.events.consume(snapshot,events);
     this.graph.muffle(effect.cutoff);
     this.music.update({snapshot,state,rate:effect.rate});this.soundscape.update(snapshot,state);
   }
 
-  private updateWalls(snapshot:GameSnapshot):void {
+  private updateSolids(snapshot:GameSnapshot):void {
     const closed=snapshot.props.filter(prop=>prop.kind==='door'&&prop.isActive&&prop.hp>0);
     const key=`${snapshot.runId}:${closed.map(prop=>prop.id).join(',')}`;
-    if(key===this.wallKey) return;
-    this.wallKey=key;this.walls.length=0;this.walls.push(...snapshot.world.walls);
-    for(const prop of closed) this.walls.push({...prop,width:5.6,depth:0.6,height:3});
+    if(key===this.solidKey) return;
+    this.solidKey=key;this.solids.length=0;this.solids.push(...snapshot.world.solids);
+    for(const prop of closed) this.solids.push({...prop,width:5.6,depth:0.6,height:3,kind:'barrier'});
   }
 
   private releaseGraph():void {

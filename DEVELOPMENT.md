@@ -274,6 +274,7 @@ stateDiagram-v2
 - 开门围攻每次刷波发 `gateWave`（序号 + `isElite`）；倒计时 HUD 显示当前波次，精英波额外触发一次 `siege` 横幅与 `alert.queen`，普通波不刷屏提示。
 - 设置面板新增“减少动态效果”，独立于系统 `prefers-reduced-motion`；开启后在 `#app` 上禁用 CSS 动画/过渡，并让 `WeaponFeedback` 关闭震动与顿帧，状态持久化到本地偏好。
 - 设置面板新增“声音可视化”：`SoundCueIndicator` 把 `enemyWarning / enemyAttack` 映射为屏幕边缘方向标记（预警红、攻击金），默认关闭；方向角与受伤弧共用 `screenEdgeAngle`，不再各写一套 atan2。
+- 购买与强化成功后写 `Run.message`（“武器已装备 / 补给已到账 / 强化已生效”），由现有 HUD 消息通道显示；失败路径仍用错误消息，不新增第二套提示状态。
 
 ## 10. 正式音频替换示例
 

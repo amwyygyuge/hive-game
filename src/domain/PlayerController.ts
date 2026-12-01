@@ -81,12 +81,13 @@ export class PlayerController {
     if(id in WEAPONS) {
       const weapon=id as WeaponId,w=WEAPONS[weapon];
       if(p.ownedWeapons.includes(weapon)||p.coins<w.price) { this.run.message('金币不足，或已持有该武器。');return; }
-      p.coins-=w.price;p.ownedWeapons.push(weapon);this.equip(weapon);
+      p.coins-=w.price;p.ownedWeapons.push(weapon);this.equip(weapon);this.run.message(`${w.name} 已装备。`);
     } else {
       const item=SHOP_ITEMS[id as keyof typeof SHOP_ITEMS];
       if(p.coins<item.price||(id==='silencer'&&p.silenced)||(id==='ammo'&&p.reserve===Infinity)||(id==='health'&&p.hp===p.maxHp)) { this.run.message('无法购买：金币不足或无需补给。');return; }
       p.coins-=item.price;
       switch(id) { case 'silencer':p.silenced=true;break;case 'ammo':p.reserve=WEAPONS[p.weapon].reserve;break;case 'health':p.hp=Math.min(p.maxHp,p.hp+40);break; }
+      this.run.message(`${item.name} 已到账。`);
     }
     this.run.emit({type:'purchase',x:p.x,z:p.z,weapon:p.weapon});
   }

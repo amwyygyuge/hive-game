@@ -84,7 +84,7 @@ test('prop hits emit impact events with the prop kind',()=>{
 test('shop requires proximity, cannot overspend, owns and equips purchased weapons',()=>{
   const run=createRun();run.player.coins=300;run.controller.buy('smg');assert.equal(run.player.coins,300);
   Object.assign(run.player,run.world.layout.shop);run.controller.buy('smg');
-  assert.equal(run.player.weapon,'smg');assert.equal(run.player.coins,0);assert.equal(run.player.ammo,32);
+  assert.equal(run.player.weapon,'smg');assert.equal(run.player.coins,0);assert.equal(run.player.ammo,32);assert.match(run.snapshot.message,/已装备/);
   run.controller.buy('rocket');assert.equal(run.player.weapon,'smg');assert.equal(run.player.coins,0);
 });
 
@@ -99,7 +99,7 @@ test('upgrade offers three distinct eligible choices and unique upgrades do not 
   run.progression.gainXp(10);run.progression.step(STEP);
   assert.equal(run.snapshot.phase,'upgrade');assert.equal(new Set(run.snapshot.upgradeOptions.map(o=>o.id)).size,3);
   assert.ok(run.snapshot.upgradeOptions.every(o=>o.id!=='nightVision'&&o.id!=='heartbeat'));
-  const chosen=run.snapshot.upgradeOptions[0];run.choose(chosen.id);assert.equal(run.player.stacks[chosen.id],1);assert.equal(run.snapshot.phase,'playing');
+  const chosen=run.snapshot.upgradeOptions[0];run.choose(chosen.id);assert.equal(run.player.stacks[chosen.id],1);assert.equal(run.snapshot.phase,'playing');assert.match(run.snapshot.message,/强化已生效/);
 });
 
 test('crab frontal armor reduces real damage and feedback while flank hits sever legs',()=>{

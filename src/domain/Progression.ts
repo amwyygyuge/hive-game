@@ -49,6 +49,7 @@ export class Progression {
     if(state.phase!=='upgrade'||!state.upgradeOptions.some(u=>u.id===id)) return;
     this.run.player.applyUpgrade(id);this.run.player.pendingLevels--;state.upgradeOptions=[];state.phase='playing';
     this.run.emit({type:'upgrade',x:this.run.player.x,z:this.run.player.z});
+    this.run.message(`强化已生效：${UPGRADES[id].name}。`);
     if(this.run.player.pendingLevels>0) this.offer();
   }
   drop(args:{x:number;z:number;kind:PickupView['kind'];value:number}):void {

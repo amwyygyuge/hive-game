@@ -61,7 +61,7 @@ export class Damage {
     enemy.isSevered = true;
     enemy.stun = REWARD.vulnerableSlow;
     enemy.enter('severed');
-    this.run.emit({ type: 'sever', x: enemy.x, z: enemy.z, kind: enemy.kind,targetId:enemy.id,sourceId:attack.sourceId,shotId:attack.shotId });
+    this.run.emit({ type: 'sever', x: enemy.x, z: enemy.z, kind: enemy.kind,targetId:enemy.id,sourceId:attack.sourceId,shotId:attack.shotId,part });
     switch (enemy.kind) {
       case 'centipede': this.splitCentipede(enemy); break;
       case 'crab': enemy.speed *= REWARD.vulnerableSlow; break;

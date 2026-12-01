@@ -329,3 +329,10 @@ test('boss phase transitions emit once at health thresholds',()=>{
   assert.deepEqual(phases.map(event=>event.value),[2,3]);
   assert.ok(phases.every(event=>event.kind==='worm'));
 });
+
+test('sever events carry the severed part for world labels',()=>{
+  const events:GameEvent[]=[];const run=new Run(321,{id:0,events});run.snapshot.phase='playing';isolate(run);
+  const crab=run.creatures.spawn({kind:'crab',x:4,z:6})!;crab.angle=0;
+  run.combat.damage.hit({enemy:crab,amount:40,point:{x:crab.x+1,z:crab.z}});
+  assert.equal(events.find(event=>event.type==='sever')?.part,'leg');
+});

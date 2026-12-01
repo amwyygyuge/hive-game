@@ -1,7 +1,8 @@
 import { Camera, Vector3 } from 'three';
-import type { GameEvent } from '../contracts';
+import type { GameEvent, HitPart } from '../contracts';
 
 const FEEDBACK={capacity:28,lifetime:0.65,rise:48} as const;
+const PART_LABELS:Partial<Record<HitPart,string>>={segment:'体节',leg:'肢体',abdomen:'腹部',horn:'角',wing:'翼',arm:'螯肢'};
 interface Label {node:HTMLSpanElement;life:number;x:number;z:number;height:number;key:string;damage:number;isArmored:boolean;isCritical:boolean;isLethal:boolean}
 
 export class ImpactOverlay {
@@ -38,6 +39,7 @@ export class ImpactOverlay {
   private consume(event:GameEvent):void {
     if(event.type==='pickup'&&(event.value??0)>0) {this.showText(event,`+${event.value} G`,'pickup');return;}
     if(event.type==='xp'&&(event.value??0)>0) {this.showText(event,`+${Math.round(event.value!)} XP`,'xp');return;}
+    if(event.type==='sever') {const part=event.part?PART_LABELS[event.part]:undefined;this.showText(event,part?`断肢 · ${part}`:'断肢','sever');return;}
     if(event.type!=='hit'&&event.type!=='execute') return;
     const key=`${event.shotId}:${event.targetId}`;
     const existing=event.hit?this.labels.find(label=>label.life>0&&label.key===key):undefined;
@@ -51,17 +53,17 @@ export class ImpactOverlay {
     label.node.textContent=event.type==='execute'?'处决 +8 HP':`${prefix}${Math.round(label.damage)}${label.isLethal?' 击杀':''}`;
     label.node.classList.toggle('execution',event.type==='execute');label.node.classList.toggle('armored',label.isArmored);
     label.node.classList.toggle('critical',label.isCritical);label.node.classList.toggle('lethal',label.isLethal);
-    label.node.classList.remove('pickup','xp');
+    label.node.classList.remove('pickup','xp','sever');
     this.markerLife=0.15;this.marker.textContent=label.isArmored?'◇':'×';
     this.marker.dataset.kind=label.isLethal?'kill':label.isCritical?'critical':label.isArmored?'armor':'normal';
   }
 
-  private showText(event:GameEvent,text:string,className:'pickup'|'xp'):void {
+  private showText(event:GameEvent,text:string,className:'pickup'|'xp'|'sever'):void {
     const label=this.labels[this.cursor++%FEEDBACK.capacity];
     label.key='';label.x=event.x;label.z=event.z;label.height=0.95;label.life=FEEDBACK.lifetime;
     label.damage=0;label.isArmored=false;label.isCritical=false;label.isLethal=false;
     label.node.textContent=text;
-    for(const name of ['execution','armored','critical','lethal','pickup','xp']) label.node.classList.toggle(name,name===className);
+    for(const name of ['execution','armored','critical','lethal','pickup','xp','sever']) label.node.classList.toggle(name,name===className);
   }
 
   reset():void {for(const label of this.labels) {label.life=0;label.node.hidden=true;}this.markerLife=0;this.marker.hidden=true;}

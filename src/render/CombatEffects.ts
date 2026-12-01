@@ -6,6 +6,7 @@ import { applyVisibilityFade, type LampLightmapUniforms, type VisibilityUniforms
 
 const FX={particles:320,stains:800,shots:512,gravity:5,ground:0.045,particleLife:0.5} as const;
 const STAIN_ROUGHNESS=0.32;
+const ARMOR_SPARK=0xd8c9a6;
 const TRACER_OVERDRIVE=2.2;
 interface Particle {life:number;vx:number;vy:number;vz:number}
 
@@ -74,7 +75,7 @@ export class CombatEffects {
     switch(event.type) {
       case 'kill':case 'execute':this.splat(event);this.burst(event,18);break;
       case 'sever':this.splat(event);this.burst(event,12);break;
-      case 'hit':this.burst(event,5);break;
+      case 'hit':this.burst(event,event.hit?.isArmored?7:5,event.hit?.isArmored?ARMOR_SPARK:undefined);break;
       case 'explosion':this.burst(event,36);break;
       case 'shot':this.burst(event,2);break;
       case 'propHit':this.burst(event,5);break;
@@ -82,8 +83,8 @@ export class CombatEffects {
     }
   }
 
-  private burst(event:GameEvent,count:number):void {
-    const color=new Color(event.type==='shot'?0xd5ac6b:event.type==='explosion'?0xff9654:event.type==='propHit'?0xe2c98f:event.kind&&BLOOD_GREEN.has(event.kind)?0x8ed94b:0xbf3d43);
+  private burst(event:GameEvent,count:number,colorOverride?:number):void {
+    const color=new Color(colorOverride ?? (event.type==='shot'?0xd5ac6b:event.type==='explosion'?0xff9654:event.type==='propHit'?0xe2c98f:event.kind&&BLOOD_GREEN.has(event.kind)?0x8ed94b:0xbf3d43));
     for(const index of Array.from({length:count},(_,i)=>i)) {
       const slot=this.particleCursor++%FX.particles,particle=this.particles[slot],offset=slot*3;
       const angle=(index*2.399+this.particleCursor)*Math.PI;

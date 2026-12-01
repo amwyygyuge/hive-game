@@ -1,6 +1,9 @@
 const BANNER = { life: 2.4, fade: 0.45 } as const;
+const BANNER_PRIORITY: Record<BannerTone, number> = { level:1, power:2, boss:3 };
 
 export type BannerTone = 'power' | 'level' | 'boss';
+
+interface BannerContent { title:string; detail:string; tone:BannerTone }
 
 /** One transient mission banner for run-level beats that must also read over the upgrade modal. */
 export class HudBanner {
@@ -8,6 +11,8 @@ export class HudBanner {
   private readonly title: HTMLSpanElement;
   private readonly detail: HTMLSpanElement;
   private life = 0;
+  private tone:BannerTone = 'level';
+  private pending:BannerContent|null = null;
 
   constructor(container: HTMLElement) {
     this.node = document.createElement('div');
@@ -21,20 +26,41 @@ export class HudBanner {
   }
 
   show(title: string, detail: string, tone: BannerTone): void {
-    this.title.textContent = title;
-    this.detail.textContent = detail;
-    this.node.className = `event-banner is-${tone}`;
+    const next = { title, detail, tone };
+    if (this.life > 0 && BANNER_PRIORITY[tone] < BANNER_PRIORITY[this.tone]) {
+      if (!this.pending || BANNER_PRIORITY[tone] >= BANNER_PRIORITY[this.pending.tone]) this.pending = next;
+      return;
+    }
+    this.display(next);
+  }
+
+  private display(content:BannerContent):void {
+    this.title.textContent = content.title;
+    this.detail.textContent = content.detail;
+    this.tone = content.tone;
+    this.node.className = `event-banner is-${content.tone}`;
     this.node.hidden = false;
     this.node.style.opacity = '1';
     this.life = BANNER.life;
   }
 
   update(dt: number): void {
-    if (this.life <= 0) return;
+    if (this.life <= 0) {
+      this.advance();
+      return;
+    }
     this.life = Math.max(0, this.life - dt);
     this.node.style.opacity = String(Math.min(1, this.life / BANNER.fade));
-    this.node.hidden = this.life === 0;
+    if (this.life > 0) return;
+    this.node.hidden = true;
+    this.advance();
   }
 
-  dispose(): void { this.node.remove(); }
+  private advance():void {
+    const next = this.pending;
+    this.pending = null;
+    if (next) this.display(next);
+  }
+
+  dispose(): void { this.pending = null; this.node.remove(); }
 }

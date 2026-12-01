@@ -2,6 +2,7 @@ import type { BatteryView, InteractionTarget, Vec2 } from '../contracts';
 import type { Run } from './Run';
 import { RULES } from './config';
 import { distance } from './math';
+import { isPowerThreshold, powerStage } from './PowerGrid';
 
 const GATE_BLOCKER_ID=-2;
 const ARENA_BLOCKER_ID=-3;
@@ -98,10 +99,12 @@ export class Objectives {
     }
   }
 
-  private collect(battery:BatteryView):void {
-    battery.isCollected=true;this.run.snapshot.batteriesCollected++;
-    this.run.emit({type:'battery',x:battery.x,z:battery.z,value:this.run.snapshot.batteriesCollected});
-    this.run.message(`已回收 ${this.run.snapshot.batteriesCollected} / ${RULES.batteries} 电池。巢穴电网继续衰减。`);
+  private collect(battery: BatteryView): void {
+    battery.isCollected = true; this.run.snapshot.batteriesCollected++;
+    const count = this.run.snapshot.batteriesCollected;
+    this.run.emit({ type: 'battery', x: battery.x, z: battery.z, value: count });
+    if (isPowerThreshold(count)) this.run.emit({ type: 'power', x: battery.x, z: battery.z, value: count });
+    this.run.message(`已回收 ${count} / ${RULES.batteries} 电池。${powerStage(count).detail}`);
   }
 
   private install():void {

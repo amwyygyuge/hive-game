@@ -1,4 +1,4 @@
-import type { PickupView, UpgradeId } from '../contracts';
+import type { PickupView, UpgradeId, Vec2 } from '../contracts';
 import { RULES, UPGRADES, WEAPONS } from './config';
 import { direction, distance, retain } from './math';
 import type { Run } from './Run';
@@ -12,9 +12,14 @@ export class Progression {
     p.multiplier=COMBO_TIERS.find(tier=>p.combo>=tier.kills)?.multiplier??1;
     if([10,25,50].includes(p.combo)) this.run.emit({type:'combo',x:p.x,z:p.z,value:p.combo});
   }
-  gainXp(value:number):void {
-    const p=this.run.player;p.xp+=value*p.multiplier*(1+0.1*p.stacks.learning);
-    while(p.xp>=p.nextXp) { p.xp-=p.nextXp;p.level++;p.nextXp=10+(p.level-1)*6;p.pendingLevels++; }
+  gainXp(value:number,point:Vec2=this.run.player):void {
+    const p=this.run.player, gain=value*p.multiplier*(1+0.1*p.stacks.learning);
+    p.xp+=gain;
+    if(gain>0) this.run.emit({type:'xp',x:point.x,z:point.z,value:gain});
+    while(p.xp>=p.nextXp) {
+      p.xp-=p.nextXp;p.level++;p.nextXp=10+(p.level-1)*6;p.pendingLevels++;
+      this.run.emit({type:'levelUp',x:point.x,z:point.z,value:p.level});
+    }
   }
   step(dt:number):void {
     const p=this.run.player;p.comboRemaining=Math.max(0,p.comboRemaining-dt);

@@ -5,6 +5,7 @@ import { ENEMY_SPECS, RULES } from './config';
 import { angleDelta, angleTo, direction, distance } from './math';
 
 const AI = { notice:10, meleeCooldown:1, leapWarning:0.2, leapDuration:0.45, leapSpeed:11, chargeWarning:0.8, chargeSpeed:9, chargeDuration:1.6, wallStun:2, nestInterval:6, hatchRange:2.5, wingRange:7, stingerInterval:2.4, wormWait:5, wormWarning:2, wormExposed:3, wormRange:20, eelRange:5, eelWarning:0.35, eelStrike:0.4, eelHide:2.5, corpseWait:2, mimicRange:1.8, auraRange:2.8 } as const;
+const PARASITE = { tickSeconds: 0.5 } as const;
 type Behavior = (enemy:Enemy,dt:number)=>void;
 
 export class Enemies {
@@ -56,11 +57,11 @@ export class Enemies {
     }
   }
 
-  detachParasites():void {
-    for(const enemy of this.run.enemies) {
-      if(enemy.kind==='parasite'&&enemy.state==='latched') {enemy.enter('chase');enemy.stun=1;enemy.x-=1;}
-    }
+  detachParasites():boolean {
+    const latched=this.run.enemies.filter(enemy=>enemy.kind==='parasite'&&enemy.state==='latched');
+    for(const enemy of latched) {enemy.enter('chase');enemy.stun=1;enemy.x-=1;}
     this.run.player.isParasitized=false;
+    return latched.length>0;
   }
 
   private cue(enemy:Enemy):void {
@@ -123,9 +124,15 @@ export class Enemies {
   private parasite(enemy:Enemy,dt:number):void {
     if(enemy.state==='latched') {
       enemy.x=this.run.player.x;enemy.z=this.run.player.z;this.run.player.isParasitized=true;
-      this.run.combat.damage.hurtPlayer({amount:2*dt,from:enemy,ignoresGrace:true});return;
+      enemy.aux+=dt;
+      if(enemy.aux<PARASITE.tickSeconds) return;
+      enemy.aux=0;
+      const damage=enemy.damage*PARASITE.tickSeconds;
+      this.run.combat.damage.hurtPlayer({amount:damage,from:enemy,ignoresGrace:true});
+      this.run.emit({type:'parasite',x:enemy.x,z:enemy.z,value:damage});
+      return;
     }
-    if(enemy.aggro&&distance(enemy,this.run.player)<1) {enemy.enter('latched');return;}
+    if(enemy.aggro&&distance(enemy,this.run.player)<1) {enemy.aux=0;enemy.enter('latched');return;}
     this.chase(enemy,dt);
   }
 

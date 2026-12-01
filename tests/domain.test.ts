@@ -57,6 +57,28 @@ test('combo timer is exposed and resets after its window',()=>{
   assert.equal(run.player.combo,0);assert.equal(run.player.comboRemaining,0);
 });
 
+test('battery pickups emit power-down events at 1, 3 and 5',()=>{
+  const source={id:0,events:[] as GameEvent[]},run=new Run(123,source);run.snapshot.phase='playing';
+  for(const battery of run.batteries) battery.isAvailable=true;
+  for(const battery of run.batteries) {run.player.x=battery.x;run.player.z=battery.z;run.objectives.interact();}
+  assert.deepEqual(source.events.filter(event=>event.type==='power').map(event=>event.value),[1,3,5]);
+});
+
+test('xp and level-up events anchor to the source position',()=>{
+  const source={id:0,events:[] as GameEvent[]},run=new Run(123,source);run.snapshot.phase='playing';
+  run.progression.gainXp(10,{x:3,z:4});
+  const xp=source.events.find(event=>event.type==='xp')!,level=source.events.find(event=>event.type==='levelUp')!;
+  assert.equal(xp.x,3);assert.equal(xp.z,4);assert.ok((xp.value??0)>0);assert.equal(level.value,2);
+});
+
+test('prop hits emit impact events with the prop kind',()=>{
+  const source={id:0,events:[] as GameEvent[]},run=new Run(123,source);
+  const barrel=run.props.find(prop=>prop.kind==='barrel')!;
+  run.environment.hitProp(barrel,1);
+  const event=source.events.find(item=>item.type==='propHit')!;
+  assert.equal(event.propKind,'barrel');assert.equal(event.value,1);
+});
+
 test('shop requires proximity, cannot overspend, owns and equips purchased weapons',()=>{
   const run=createRun();run.player.coins=300;run.controller.buy('smg');assert.equal(run.player.coins,300);
   Object.assign(run.player,run.world.layout.shop);run.controller.buy('smg');
@@ -131,6 +153,14 @@ test('parasite latch drains health and dash removes it',()=>{
   const run=createRun();isolate(run);const parasite=run.creatures.spawn({kind:'parasite',x:0.5,z:6})!;parasite.aggro=true;
   run.creatures.step(STEP);run.creatures.step(0.5);assert.equal(run.player.isParasitized,true);assert.ok(run.player.hp<100);
   run.controller.step(STEP,{...INPUT,dash:true});assert.equal(run.player.isParasitized,false);assert.notEqual(parasite.state,'latched');
+});
+
+test('parasite drain ticks and dash reports detach',()=>{
+  const source={id:0,events:[] as GameEvent[]},run=new Run(123,source);run.snapshot.phase='playing';isolate(run);
+  const parasite=run.creatures.spawn({kind:'parasite',x:0.5,z:6})!;parasite.aggro=true;
+  run.creatures.step(STEP);run.creatures.step(0.5);
+  assert.ok(source.events.some(event=>event.type==='parasite'));
+  assert.equal(run.creatures.detachParasites(),true);assert.equal(run.player.isParasitized,false);
 });
 
 test('centipede severing splits a living body but lethal damage does not resurrect it',()=>{

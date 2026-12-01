@@ -77,12 +77,13 @@ export class CombatEffects {
       case 'hit':this.burst(event,5);break;
       case 'explosion':this.burst(event,36);break;
       case 'shot':this.burst(event,2);break;
+      case 'propHit':this.burst(event,5);break;
       default:break;
     }
   }
 
   private burst(event:GameEvent,count:number):void {
-    const color=new Color(event.type==='shot'?0xd5ac6b:event.type==='explosion'?0xff9654:event.kind&&BLOOD_GREEN.has(event.kind)?0x8ed94b:0xbf3d43);
+    const color=new Color(event.type==='shot'?0xd5ac6b:event.type==='explosion'?0xff9654:event.type==='propHit'?0xe2c98f:event.kind&&BLOOD_GREEN.has(event.kind)?0x8ed94b:0xbf3d43);
     for(const index of Array.from({length:count},(_,i)=>i)) {
       const slot=this.particleCursor++%FX.particles,particle=this.particles[slot],offset=slot*3;
       const angle=(index*2.399+this.particleCursor)*Math.PI;

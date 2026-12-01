@@ -61,6 +61,7 @@ export class Environment {
   hitProp(prop:PropView,damage:number): void {
     if (prop.hp<=0) return;
     prop.hp=Math.max(0,prop.hp-damage);
+    this.run.emit({type:'propHit',x:prop.x,z:prop.z,value:damage,propKind:prop.kind});
     if (prop.kind==='electric') { this.electrify(prop);return; }
     if (prop.hp>0) return;
     switch(prop.kind) {

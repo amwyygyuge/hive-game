@@ -120,6 +120,7 @@ export class GameRenderer {
         case 'shot':this.eventPosition.set(event.x,1.05,event.z);this.lighting.flashMuzzle(this.eventPosition);this.lighting.muzzleScale=event.silenced?0.25:1;break;
         case 'hit':if(event.targetId!==undefined) this.actors.get(event.targetId)?.hit();break;
         case 'explosion':this.eventPosition.set(event.x,1,event.z);this.lighting.flashExplosion(this.eventPosition);break;
+        case 'power':this.lighting.flickerPower();break;
         default:break;
       }
     }

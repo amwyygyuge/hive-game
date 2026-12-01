@@ -9,6 +9,7 @@ const INDICATOR = {
   damageScale: 80,
   dotOpacity: 0.28,
   minimumDamage: 0.5,
+  parasiteFlash: 0.2,
   flashLife: 0.45,
   flashHold: 0.12,
   flashBase: 0.5,
@@ -72,6 +73,12 @@ export class DamageIndicator {
   }
 
   private consume(player: Vec2, event: GameEvent): void {
+    if (event.type === 'parasite') {
+      this.flashHold = INDICATOR.flashHold;
+      this.flashLife = INDICATOR.flashLife;
+      this.flashStrength = INDICATOR.parasiteFlash;
+      return;
+    }
     if (event.type !== 'hurt' || (event.value ?? 0) < INDICATOR.minimumDamage) return;
     const isDot = event.damageType === 'acid' || event.damageType === 'fire';
     const amount = event.value ?? 0;

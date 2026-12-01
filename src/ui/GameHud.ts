@@ -1,7 +1,9 @@
 import type { AudioLevels, GameAction, GameEvent, GameSnapshot, InteractionKind, PlayerView, UpgradeId, WeaponId } from '../contracts';
 import { RULES, SHOP_ITEMS, UPGRADES, WEAPONS } from '../domain/config';
+import { powerStage } from '../domain/PowerGrid';
 import { TacticalMap } from './TacticalMap';
 import { DamageIndicator } from './DamageIndicator';
+import { HudBanner } from './HudBanner';
 import { formatTime, percent, renderIntro, renderPause, renderResult, renderShop, renderUpgrade } from './templates';
 import { DEFAULT_BINDINGS, type KeyBindings } from '../app/Preferences';
 
@@ -16,7 +18,11 @@ const INTERACTION_HINTS: Record<InteractionKind, HintResolver> = {
   battery: () => '[E] 拔出电池',
   shop: () => '[E] 补给终端 · 这里并不安全',
   gate: (snapshot) => snapshot.batteriesCollected < RULES.batteries ? `大门需要 ${RULES.batteries} 块电池` : GATE_HINTS[snapshot.gatePhase],
-  door: (snapshot) => snapshot.props.find((prop) => prop.id === snapshot.interaction?.id)?.isActive ? '[E] 打开防火门' : '[E] 关闭防火门',
+  door: (snapshot) => {
+    const door = snapshot.props.find((prop) => prop.id === snapshot.interaction?.id);
+    if (!door) return '[E] 开关防火门';
+    return `${door.isActive ? '[E] 打开防火门' : '[E] 关闭防火门'} · 耐久 ${Math.ceil(door.hp / door.maxHp * 100)}%`;
+  },
 };
 const HEALTH_WARNING = 0.3;
 const LOW_AMMO_RATIO = 0.25;
@@ -42,6 +48,7 @@ export class GameHud {
   private readonly hud: HTMLElement;
   private readonly map: TacticalMap;
   private readonly damage: DamageIndicator;
+  private readonly banner: HudBanner;
   private readonly elements: Record<string, HTMLElement>;
   private readonly lifecycle = new AbortController();
   private readonly levels: AudioLevels = { ...DEFAULT_LEVELS };
@@ -59,6 +66,7 @@ export class GameHud {
     this.hud = requireElement(root, '#hud');
     this.map = new TacticalMap(requireElement<HTMLCanvasElement>(root, '#tactical-map'));
     this.damage = new DamageIndicator(this.hud);
+    this.banner = new HudBanner(root);
     this.elements = Object.fromEntries(Array.from(root.querySelectorAll<HTMLElement>('[data-hud]')).map((element) => [element.dataset.hud ?? '', element]));
     const options = { signal: this.lifecycle.signal };
     root.addEventListener('click', this.click, options);
@@ -96,7 +104,10 @@ export class GameHud {
 
   update(snapshot: GameSnapshot, frame: { dt: number; events?: readonly GameEvent[] }): void {
     this.updateOverlay(snapshot);
-    this.damage.update(snapshot.player, frame.events ?? NO_EVENTS, frame.dt);
+    const events = frame.events ?? NO_EVENTS;
+    this.damage.update(snapshot.player, events, frame.dt);
+    this.showBanners(events);
+    this.banner.update(frame.dt);
     this.elapsed += frame.dt;
     if (this.elapsed < HUD_INTERVAL) return;
     this.elapsed = 0;
@@ -107,7 +118,24 @@ export class GameHud {
     this.map.draw(snapshot);
   }
 
-  dispose(): void { this.lifecycle.abort(); this.damage.dispose(); }
+  dispose(): void { this.lifecycle.abort(); this.damage.dispose(); this.banner.dispose(); }
+
+  private showBanners(events: readonly GameEvent[]): void {
+    for (const event of events) {
+      switch (event.type) {
+        case 'power': {
+          const count = event.value ?? 0;
+          this.banner.show(`街区断电 · ${count} / ${RULES.batteries}`, powerStage(count).detail, 'power');
+          break;
+        }
+        case 'levelUp':
+          this.banner.show(`适应等级提升 · LV ${event.value ?? 1}`, '选择一项强化', 'level');
+          break;
+        default:
+          break;
+      }
+    }
+  }
 
   private renderShell(): string {
     return `<div id="viewport" tabindex="0" aria-label="游戏场景：WASD 移动，鼠标瞄准射击"></div>
@@ -116,7 +144,7 @@ export class GameHud {
       <div class="header-actions"><button class="icon-button" data-action="pause" aria-label="暂停游戏">Ⅱ</button><button class="icon-button" data-ui="audio" aria-label="声音设置" aria-expanded="false">声音</button></div></header>
       <section class="audio-panel" hidden aria-label="声音设置"><h2>声音控制</h2>${(['music', 'effects', 'ambience'] as const).map((channel) => `<label>${{ music: '配乐', effects: '音效', ambience: '环境' }[channel]}<input type="range" min="0" max="1" step="0.05" value="${this.levels[channel]}" data-channel="${channel}" aria-label="${channel}" /></label>`).join('')}<label class="mute-control"><input type="checkbox" data-channel="isMuted" ${this.levels.isMuted?'checked':''}/> 总静音</label><p>首次点击进入后启用声音。</p></section>
       <div id="hud" hidden>
-        <section class="objective"><p class="eyebrow">PRIMARY OBJECTIVE</p><h2 data-hud="objective">回收供能电池</h2><div class="battery-track" data-hud="batteries"></div><p data-hud="gate">六块电池，一条生路。</p></section>
+        <section class="objective"><p class="eyebrow">PRIMARY OBJECTIVE</p><h2 data-hud="objective">回收供能电池</h2><div class="battery-track" data-hud="batteries"></div><p class="power-stage" data-hud="power"></p><p data-hud="gate">六块电池，一条生路。</p></section>
         <section class="run-info"><span data-hud="region"></span><b data-hud="time">00:00</b><span data-hud="kills">0 击杀</span></section>
         <section class="map-panel"><div class="map-heading"><span>设施平面图</span><button data-ui="map" aria-label="展开战术地图">TAB ↗</button></div><canvas id="tactical-map" aria-label="设施地图：绿色电池，金色补给，白色玩家"></canvas><div class="map-legend"><span>● 电池</span><span>● 补给</span><span>▲ 你</span></div></section>
         <section class="vitals"><div class="health-line"><span>生命体征</span><strong data-hud="health"></strong></div><div class="meter health-meter"><i data-hud="health-bar"></i></div><div class="xp-line"><span data-hud="level"></span><div class="meter xp-meter"><i data-hud="xp-bar"></i></div><span data-hud="xp"></span></div><div class="ability-line"><span data-hud="dash"></span><span data-hud="adrenaline"></span></div></section>
@@ -234,6 +262,7 @@ export class GameHud {
 
   private updateObjective(snapshot: GameSnapshot): void {
     this.updateBatteryTrack(snapshot);
+    this.elements.power.textContent = `${powerStage(snapshot.batteriesCollected).name} · ${snapshot.batteriesCollected} / ${RULES.batteries}`;
     this.elements.objective.textContent = snapshot.gatePhase === 'locked' ? '回收供能电池' : '返回大门 · 准备撤离';
     const gateText = { locked: '拔出电池会让巢穴断电。', opening: `虫群狂暴 · 开门剩余 ${Math.ceil(snapshot.gateRemaining)} 秒`, open: '大门已开！穿过南侧出口。' };
     this.elements.gate.textContent = this.formatHint(snapshot.batteriesCollected === 6 && snapshot.gatePhase === 'locked' ? '六块已齐，返回南侧大门按 E 安装。' : gateText[snapshot.gatePhase]);

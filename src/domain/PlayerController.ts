@@ -38,7 +38,8 @@ export class PlayerController {
     const p=this.run.player, moving=Math.hypot(movement.x,movement.z)>0;
     p.dashDirection=moving?movement:{x:Math.sin(p.angle),z:Math.cos(p.angle)};
     p.dashTime=RULES.dashDuration;p.dashRemaining=RULES.dashCooldown*(1-0.15*p.stacks.dash);
-    p.invulnerable=RULES.dashDuration;this.run.creatures.detachParasites();
+    p.invulnerable=RULES.dashDuration;
+    if(this.run.creatures.detachParasites()) this.run.message('寄生虫已甩脱。');
     this.run.emit({type:'dash',x:p.x,z:p.z,angle:p.angle});
   }
   private reloadTick(dt:number):void {

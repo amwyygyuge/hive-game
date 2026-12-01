@@ -22,6 +22,7 @@ export class Lighting {
   private readonly scene: Scene;
   private muzzleRemaining = 0;
   private explosionRemaining = 0;
+  private outageRemaining = 0;
   muzzleScale = 1;
 
   constructor(options: { scene: Scene; flashlightCookie: Texture }) {
@@ -39,8 +40,11 @@ export class Lighting {
 
   /** `batteriesCollected` in 0..6 maps to a darkness stage; values beyond the table clamp to the deepest stage. */
   update(options: { batteriesCollected: number; player: Vec2; aim: Vec2; elapsed: number; dt: number }): void {
+    this.outageRemaining = Math.max(0, this.outageRemaining - options.dt);
+    const isOutage = this.outageRemaining > 0;
+    const outageScale = isOutage ? 0.25 + 0.75 * Math.abs(Math.sin(options.elapsed * 46)) : 1;
     const stage = Math.min(RENDER.ambient.length - 1, options.batteriesCollected);
-    this.hemisphere.intensity = damp(this.hemisphere.intensity, { target: RENDER.ambient[stage], speed: 1.4, dt: options.dt });
+    this.hemisphere.intensity = damp(this.hemisphere.intensity, { target: RENDER.ambient[stage] * outageScale, speed: isOutage ? 18 : 1.4, dt: options.dt });
     this.hemisphere.groundColor.set(stage > 3 ? 0x070605 : 0x14100d);
     const fogFar = FOG_FAR[stage];
     if (this.scene.fog instanceof Fog) { this.scene.fog.near = fogFar * FOG_NEAR_FACTOR; this.scene.fog.far = fogFar; }
@@ -57,7 +61,7 @@ export class Lighting {
       options.player.z + (dz / length) * 6 + (dx / length) * sway,
     );
     this.flashlight.target.updateMatrixWorld();
-    this.flashlight.intensity = damp(this.flashlight.intensity, { target: RENDER.flashlightIntensity * (0.55 + RENDER.fill[stage] * 0.6) * handheld, speed: 3, dt: options.dt });
+    this.flashlight.intensity = damp(this.flashlight.intensity, { target: RENDER.flashlightIntensity * (0.55 + RENDER.fill[stage] * 0.6) * handheld * outageScale, speed: isOutage ? 18 : 3, dt: options.dt });
     this.muzzleRemaining = Math.max(0, this.muzzleRemaining - options.dt);
     this.muzzleLight.intensity = this.muzzleRemaining > 0 ? (this.muzzleRemaining / 0.08) * 26 * this.muzzleScale : damp(this.muzzleLight.intensity, { target: 0, speed: MUZZLE_DECAY, dt: options.dt });
     this.explosionRemaining = Math.max(0, this.explosionRemaining - options.dt);
@@ -66,6 +70,7 @@ export class Lighting {
 
   flashMuzzle(position: Vector3): void { this.muzzleRemaining = 0.08; this.muzzleLight.position.copy(position); }
   flashExplosion(position: Vector3): void { this.explosionRemaining = 0.4; this.explosionLight.position.copy(position); }
+  flickerPower(): void { this.outageRemaining = 0.6; }
   dispose(): void {
     this.flashlight.shadow.map?.dispose();
     for (const light of [this.hemisphere, this.flashlight, this.muzzleLight, this.explosionLight]) { light.removeFromParent(); light.dispose(); }

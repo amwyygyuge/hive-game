@@ -81,7 +81,7 @@ export class Damage {
     this.run.spatial.remove(enemy.id);
     this.run.progression.kill();
     const spec = ENEMY_SPECS[enemy.kind];
-    this.run.progression.gainXp(enemy.isElite ? REWARD.eliteXp : spec.xp);
+    this.run.progression.gainXp(enemy.isElite ? REWARD.eliteXp : spec.xp, enemy);
     const p = this.run.player;
     const gold = Math.round(this.run.random.integer(...spec.gold) * (enemy.isElite ? REWARD.eliteGold : 1) * p.multiplier * (1 + 0.1 * p.stacks.greed));
     this.run.progression.drop({ x:enemy.x, z:enemy.z, kind:'coin', value:gold });

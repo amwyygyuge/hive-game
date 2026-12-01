@@ -37,6 +37,7 @@ export class SystemRecipes {
       ['explosion', this.explosion()],
       ['empty', { duration: 0.12, layers: [ring({ duration: 0.08, frequency: 1600, gain: 0.12 }), noise({ duration: 0.035, gain: 0.15, low: 4500, high: 1700 })] }],
       ['warning', { duration: 0.22, layers: [tone({ duration: 0.18, frequency: 520, end: 1040, gain: 0.1, harmonics: 2, attack: 0.006, decay: 2 }), ring({ at: 0.02, duration: 0.14, frequency: 1320, gain: 0.055 })] }],
+      ['power', { duration: 1.1, layers: [tone({ duration: 1, frequency: 120, end: 34, gain: 0.28, harmonics: 2, attack: 0.01, decay: 2.5 }), noise({ duration: 0.9, gain: 0.35, low: 2200, high: 60, flutter: 26, attack: 0.01, decay: 2 }), ring({ at: 0.06, duration: 0.7, frequency: 90, gain: 0.15 })] }],
       ['step.metal', { duration: 0.3, layers: [noise({ duration: 0.15, gain: 0.18, low: 3400, high: 400 }), ring({ duration: 0.3, frequency: 270, gain: 0.095 })] }],
       ['step.concrete', { duration: 0.22, layers: [noise({ duration: 0.2, gain: 0.2, low: 1500, high: 100 }), tone({ duration: 0.11, frequency: 105, end: 55, gain: 0.1 })] }],
       ['step.slime', { duration: 0.3, layers: [noise({ duration: 0.3, gain: 0.2, low: 900, high: 100, flutter: 17 }), tone({ duration: 0.22, frequency: 230, end: 70, gain: 0.095, vibrato: 0.15 })] }],

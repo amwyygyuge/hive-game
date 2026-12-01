@@ -242,6 +242,8 @@ stateDiagram-v2
 - 交互提示由 `Run` 每帧写入 `snapshot.interaction`：电池、商店、大门与防火门的距离统一由 `Objectives.queryInteraction()` 判定，处决目标由 `Combat.executableTarget()` 同时供提示与执行使用。HUD 不得自行估算范围，否则会出现“提示已出现但按 E 无反应”。
 - 每帧 `GameEvent` 批次在送入渲染与音频后也送入 HUD；HUD 只消费事件做表现，不回写领域状态。
 - `PlayerView` 暴露 `reloadTotal` 与 `comboRemaining`；HUD 用它们画换弹进度条与连杀窗口倒计时，低弹药阈值为弹匣 25%。UI 不得按武器配置猜换弹总时长，否则换弹强化后会显示错误的进度。
+- 电网阶段由 `PowerGrid.ts` 单点定义；`Objectives.collect()` 在 1 / 3 / 5 块时发 `power` 事件，HUD 横幅、光照一次性闪烁和断电音效都消费同一事件。UI 不得另写一套断电阈值。
+- `levelUp` / `xp` 事件分别驱动升级横幅和世界浮字，XP 位置来自击杀点；`propHit` 由 `Environment` 发出，渲染火花与金属撞击声，防火门提示附耐久百分比；`parasite` 每 0.5 秒发一次吸血 tick 并触发低强度红闪，冲刺甩脱时给出明确消息。
 
 ## 10. 正式音频替换示例
 

@@ -11,6 +11,7 @@ export class PlayerController {
     p.angle=Math.atan2(input.aim.x-p.x,input.aim.z-p.z)-Math.asin(Math.min(1,WEAPON_MOUNT.right/Math.max(1,aimDistance)));
     p.invulnerable=Math.max(0,p.invulnerable-dt);p.dashRemaining=Math.max(0,p.dashRemaining-dt);
     p.slowRemaining=Math.max(0,p.slowRemaining-dt);p.fireCooldown=Math.max(0,p.fireCooldown-dt);
+    this.tickTrialWeapon(dt);
     p.hp=Math.min(p.maxHp,p.hp+dt*0.5*p.stacks.regeneration);
     this.reloadTick(dt);
     if(input.adrenaline&&p.adrenaline>=1) {
@@ -70,9 +71,17 @@ export class PlayerController {
     const noise=w.noise*(p.silenced?0.2:1);
     this.run.creatures.hear(noise);
   }
+  private tickTrialWeapon(dt:number):void {
+    const p=this.run.player;
+    if(p.trialRemaining<=0) return;
+    p.trialRemaining=Math.max(0,p.trialRemaining-dt);
+    if(p.trialRemaining>0) return;
+    p.endTrialWeapon();this.run.message('限时军械已回收。');
+  }
   equip(id:WeaponId):void {
     const p=this.run.player;
-    if(this.run.snapshot.phase!=='playing'||!p.ownedWeapons.includes(id)) return;
+    const canEquip=p.ownedWeapons.includes(id)||id===p.trialWeapon;
+    if(this.run.snapshot.phase!=='playing'||!canEquip) return;
     p.weapon=id;p.reloadRemaining=0;p.reloadTotal=0;
   }
   buy(id:WeaponId|'silencer'|'ammo'|'health'):void {

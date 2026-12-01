@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameSession } from '../src/domain/GameSession';
 import { Run } from '../src/domain/Run';
-import { RULES } from '../src/domain/config';
+import { RULES, UPGRADES } from '../src/domain/config';
 import { Sight } from '../src/domain/Sight';
 import { PLAYER_ID } from '../src/domain/WeaponGeometry';
 import { upgradePreview } from '../src/domain/UpgradePreview';
@@ -100,6 +100,30 @@ test('upgrade offers three distinct eligible choices and unique upgrades do not 
   assert.equal(run.snapshot.phase,'upgrade');assert.equal(new Set(run.snapshot.upgradeOptions.map(o=>o.id)).size,3);
   assert.ok(run.snapshot.upgradeOptions.every(o=>o.id!=='nightVision'&&o.id!=='heartbeat'));
   const chosen=run.snapshot.upgradeOptions[0];run.choose(chosen.id);assert.equal(run.player.stacks[chosen.id],1);assert.equal(run.snapshot.phase,'playing');assert.match(run.snapshot.message,/强化已生效/);
+});
+
+test('trial weapon upgrade grants the strongest unowned gun for thirty seconds',()=>{
+  const run=createRun();isolate(run);
+  for(const upgrade of Object.values(UPGRADES)) if(upgrade.id!=='trialWeapon') run.player.stacks[upgrade.id]=upgrade.maxStacks;
+  run.progression.gainXp(10);run.progression.step(STEP);
+  const option=run.snapshot.upgradeOptions.find(item=>item.id==='trialWeapon');
+  assert.ok(option);assert.equal(option.weapon,'rocket');assert.match(option.description,/火箭筒/);
+  run.choose('trialWeapon');
+  assert.equal(run.player.weapon,'rocket');assert.equal(run.player.ammo,4);assert.equal(run.player.trialRemaining,RULES.trialWeaponDuration);
+  assert.ok(!run.player.ownedWeapons.includes('rocket'));
+  run.controller.equip('pistol');assert.equal(run.player.weapon,'pistol');
+  run.controller.equip('rocket');assert.equal(run.player.weapon,'rocket');
+  for(const _ of Array.from({length:Math.ceil((RULES.trialWeaponDuration+0.1)/STEP)})) run.controller.step(STEP,INPUT);
+  assert.equal(run.player.trialWeapon,null);assert.equal(run.player.trialRemaining,0);
+  assert.equal(run.player.weapon,'pistol');assert.match(run.snapshot.message,/限时军械已回收/);
+});
+
+test('trial weapon is not offered once every shop weapon is owned',()=>{
+  const run=createRun();
+  run.player.ownedWeapons.push('smg','shotgun','pulse','rocket');
+  for(const upgrade of Object.values(UPGRADES)) if(upgrade.id!=='trialWeapon') run.player.stacks[upgrade.id]=upgrade.maxStacks;
+  run.progression.gainXp(10);run.progression.step(STEP);
+  assert.equal(run.snapshot.phase,'playing');assert.equal(run.snapshot.upgradeOptions.length,0);
 });
 
 test('crab frontal armor reduces real damage and feedback while flank hits sever legs',()=>{
@@ -352,6 +376,7 @@ test('upgrade previews expose current and next stat values',()=>{
   assert.match(upgradePreview('health',run.player),/100 → 120/);
   run.player.stacks.damage=1;
   assert.match(upgradePreview('damage',run.player),/13\.2 → 14\.4/);
+  assert.match(upgradePreview('trialWeapon',run.player),/30 秒/);
 });
 
 test('final gate emits wave beats and marks the elite wave',()=>{

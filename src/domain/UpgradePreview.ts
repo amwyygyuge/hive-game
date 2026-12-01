@@ -34,6 +34,7 @@ export function upgradePreview(id:UpgradeId,player:PlayerView):string {
     case 'quiet': return `脚步半径 ${format(PREVIEW.quiet**stack*PERCENT)}% → ${format(PREVIEW.quiet**(stack+1)*PERCENT)}%`;
     case 'greed': return `金币掉落 +${format(PREVIEW.economy*stack*PERCENT)}% → +${format(PREVIEW.economy*(stack+1)*PERCENT)}%`;
     case 'learning': return `经验获取 +${format(PREVIEW.economy*stack*PERCENT)}% → +${format(PREVIEW.economy*(stack+1)*PERCENT)}%`;
+    case 'trialWeapon': return `限时 ${RULES.trialWeaponDuration} 秒`;
     case 'nightVision': return stack===0 ? '解锁暗处轮廓' : '已经解锁';
     case 'heartbeat': return stack===0 ? '解锁 20m Boss 心跳' : '已经解锁';
   }

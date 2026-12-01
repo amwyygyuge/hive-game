@@ -119,6 +119,7 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .weapon-hud.is-low-ammo strong { color: #e4c18b; }
 .weapon-hud.is-empty strong { color: #e05a4a; }
 .weapon-hud.is-reloading small { color: #e4c18b; }
+.weapon-hud small[data-hud="trial"] { color: #e4c18b; }
 .reload-meter { height: 2px; margin-top: 8px; background: #93ae8a25; }
 .reload-meter i { display: block; height: 100%; background: #e4c18b; transition: width .08s linear; }
 .wallet { display: block; color: #ddcd9c; font: 16px monospace; margin-top: 14px; }

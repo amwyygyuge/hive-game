@@ -177,7 +177,7 @@ export class GameHud {
         <section class="run-info"><span data-hud="region"></span><b data-hud="time">00:00</b><span data-hud="kills">0 击杀</span></section>
         <section class="map-panel"><div class="map-heading"><span>街区平面图</span><button data-ui="map" aria-label="展开战术地图">TAB ↗</button></div><canvas id="tactical-map" aria-label="街区地图：绿色电池，金色补给，白色玩家"></canvas><div class="map-legend"><span>● 电池</span><span>● 补给</span><span>▲ 你</span></div></section>
         <section class="vitals"><div class="health-line"><span>生命体征</span><strong data-hud="health"></strong></div><div class="meter health-meter"><i data-hud="health-bar"></i></div><div class="xp-line"><span data-hud="level"></span><div class="meter xp-meter"><i data-hud="xp-bar"></i></div><span data-hud="xp"></span></div><div class="ability-line"><span data-hud="dash"></span><span data-hud="adrenaline"></span></div></section>
-        <section class="weapon-hud" data-hud="weapon-panel"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><div class="reload-meter" data-hud="reload-meter" hidden><i data-hud="reload-bar"></i></div><small data-hud="reload"></small><span class="wallet" data-hud="coins"></span></section>
+        <section class="weapon-hud" data-hud="weapon-panel"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><div class="reload-meter" data-hud="reload-meter" hidden><i data-hud="reload-bar"></i></div><small data-hud="reload"></small><small data-hud="trial" hidden></small><span class="wallet" data-hud="coins"></span></section>
         <section class="combo-hud" data-hud="combo" hidden><span data-hud="combo-text"></span><div class="meter combo-meter"><i data-hud="combo-bar"></i></div></section>
         <section class="countdown-hud" data-hud="countdown" hidden><span data-hud="countdown-number">30</span><em data-hud="countdown-wave"></em><small>SECONDS TO EXTRACTION</small><div class="meter"><i data-hud="countdown-bar"></i></div></section>
         <p class="interaction-hint" data-hud="hint"></p><p class="game-message" data-hud="message" role="status"></p>
@@ -257,9 +257,11 @@ export class GameHud {
     this.updateReadiness(snapshot);
     const values: Record<string, string> = {
       health: `${Math.ceil(player.hp)} / ${player.maxHp}`, level: `LV ${player.level.toString().padStart(2, '0')}`,
-      xp: `${Math.floor(player.xp)} / ${player.nextXp}`, weapon: WEAPONS[player.weapon].name,
+      xp: `${Math.floor(player.xp)} / ${player.nextXp}`,
+      weapon: player.trialWeapon === player.weapon ? `${WEAPONS[player.weapon].name} · 限时` : WEAPONS[player.weapon].name,
       ammo: player.ammo.toString().padStart(2, '0'), reserve: `/ ${Number.isFinite(player.reserve) ? player.reserve : '∞'}`,
       reload: this.getReloadText(player),
+      trial: player.trialWeapon ? `${WEAPONS[player.trialWeapon].name} ${player.trialRemaining.toFixed(1)}s` : '',
       coins: `${player.coins} G`, dash: player.dashRemaining > 0 ? `冲刺 ${player.dashRemaining.toFixed(1)}s` : '空格 · 冲刺就绪',
       adrenaline: player.adrenaline >= 1 ? 'Q · 肾上腺素就绪' : `肾上腺素 ${Math.floor(player.adrenaline * ADRENALINE_MAX)} / ${ADRENALINE_MAX}`,
       time: formatTime(snapshot.elapsed), kills: `${player.kills} 击杀`, region: snapshot.regionName,
@@ -279,6 +281,7 @@ export class GameHud {
     weaponPanel.classList.toggle('is-reloading', player.reloadRemaining > 0);
     this.elements['reload-meter'].hidden = player.reloadRemaining <= 0;
     this.elements['reload-bar'].style.width = player.reloadTotal > 0 ? percent(player.reloadTotal - player.reloadRemaining, player.reloadTotal) : '0%';
+    this.elements.trial.hidden = player.trialRemaining <= 0;
     const hasCombo = player.combo > 1;
     this.elements.combo.hidden = !hasCombo;
     if (hasCombo) {

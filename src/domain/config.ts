@@ -7,6 +7,8 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   pulse: { id:'pulse', name:'脉冲机枪', price:1200, damage:11, rate:11, magazine:60, reload:2, noise:16, pellets:1, reserve:300, model:'rotary-cannon-e2114b' },
   rocket: { id:'rocket', name:'火箭筒', price:2000, damage:180, rate:0.8, magazine:4, reload:2.6, noise:24, pellets:1, reserve:20, model:'rocket-launcher-032299' },
 };
+/** Strongest first: a trial drop grants the best weapon the player does not own yet. */
+export const TRIAL_WEAPONS: readonly WeaponId[] = ['rocket', 'pulse', 'shotgun', 'smg'];
 export const SHOP_ITEMS = {
   silencer: { id:'silencer', name:'消音器', price:400, description:'枪声 ×0.2，伤害 −10%' },
   ammo: { id:'ammo', name:'备弹补给', price:60, description:'补满当前武器备弹' },
@@ -28,6 +30,7 @@ export const UPGRADES: Record<UpgradeId, Omit<UpgradeOption,'stacks'>> = {
   heartbeat:{id:'heartbeat',name:'心跳预警',description:'20m 内 Boss 方位心跳',line:'dark',maxStacks:1},
   greed:{id:'greed',name:'贪婪',description:'金币掉落 +10%',line:'economy',maxStacks:3},
   learning:{id:'learning',name:'好学',description:'经验 +10%',line:'economy',maxStacks:3},
+  trialWeapon:{id:'trialWeapon',name:'军械空投',description:'临时获得 30 秒强力武器',line:'combat',maxStacks:2},
 };
 export interface EnemySpec { hp:number; damage:number; speed:number; xp:number; gold:readonly [number,number]; radius:number }
 export const ENEMY_SPECS: Record<EnemyKind,EnemySpec> = {
@@ -62,7 +65,7 @@ export const RULES = {
   gateDuration:30, batteries:6, waveInterval:1.2, waveEliteAt:15, shopRange:3,
   interactionRange:1.8, doorRange:2.4, maxStep:1/60, maxFrame:0.25, enemyCap:110, gateEnemyCap:150,
   ambientCap:30, nestCap:6, minionCap:4, spawnInterval:6, baseVision:8,
-  shotLife:1.4, bulletSpeed:42, rocketSpeed:20, stingerSpeed:10, projectileRadius:0.07,
+  shotLife:1.4, bulletSpeed:42, rocketSpeed:20, stingerSpeed:10, projectileRadius:0.07, trialWeaponDuration:30,
   barrelRadius:3.5, barrelDamage:120, rocketRadius:3, acidDuration:12, fireDuration:5,
   acidDamage:10, fireDamage:24, slimeDuration:20, slimeScale:0.6, healthPack:20,
   ammoChance:0.15, ammoRecovery:0.3, electricRange:7, electricChain:4,

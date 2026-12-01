@@ -6,7 +6,9 @@ export class Player implements PlayerView {
   coins=0; kills=0; weapon:WeaponId='pistol'; reloadRemaining=0; reloadTotal=0; dashRemaining=0; invulnerable=0;
   combo=0; multiplier=1; adrenaline=0; slowRemaining=0; flashlightRange=12;
   nightVision=false; heartbeat=false; silenced=false; isMoving=false; isParasitized=false;
-  ownedWeapons:WeaponId[]=['pistol']; fireCooldown=0; comboRemaining=0; dashTime=0;
+  ownedWeapons:WeaponId[]=['pistol']; trialWeapon:WeaponId|null=null; trialRemaining=0;
+  private weaponBeforeTrial:WeaponId='pistol';
+  fireCooldown=0; comboRemaining=0; dashTime=0;
   dashDirection:Vec2={x:0,z:0}; stepTimer=0; pendingLevels=0;
   readonly stacks=Object.fromEntries(Object.keys(UPGRADES).map(id=>[id,0])) as Record<UpgradeId,number>;
   readonly stocks=Object.fromEntries(Object.values(WEAPONS).map(w=>[w.id,{ammo:w.magazine,reserve:w.reserve}])) as Record<WeaponId,{ammo:number;reserve:number}>;
@@ -14,14 +16,27 @@ export class Player implements PlayerView {
   set ammo(value:number) { this.stocks[this.weapon].ammo=value; }
   get reserve():number { return this.stocks[this.weapon].reserve; }
   set reserve(value:number) { this.stocks[this.weapon].reserve=value; }
-  applyUpgrade(id:UpgradeId):void {
+  applyUpgrade(id:UpgradeId,weapon?:WeaponId):void {
     this.stacks[id]++;
     switch(id) {
       case 'health': this.maxHp+=20; this.hp=Math.min(this.maxHp,this.hp+20); break;
       case 'flashlight': this.flashlightRange=12*(1+0.2*this.stacks.flashlight); break;
       case 'nightVision': this.nightVision=true; break;
       case 'heartbeat': this.heartbeat=true; break;
+      case 'trialWeapon': if(weapon) this.startTrialWeapon(weapon); break;
     }
+  }
+  startTrialWeapon(weapon:WeaponId):void {
+    if(this.weapon!==this.trialWeapon) this.weaponBeforeTrial=this.weapon;
+    this.trialWeapon=weapon;this.trialRemaining=RULES.trialWeaponDuration;
+    this.stocks[weapon]={ammo:WEAPONS[weapon].magazine,reserve:WEAPONS[weapon].reserve};
+    this.weapon=weapon;this.reloadRemaining=0;this.reloadTotal=0;
+  }
+  endTrialWeapon():void {
+    const trial=this.trialWeapon;
+    this.trialWeapon=null;this.trialRemaining=0;
+    if(trial===null||this.ownedWeapons.includes(trial)||this.weapon!==trial) return;
+    this.weapon=this.weaponBeforeTrial;this.reloadRemaining=0;this.reloadTotal=0;
   }
 }
 export interface EnemyInit extends Vec2 { id:number;kind:EnemyKind;tier?:number;elite?:boolean;batteries?:number;owner?:number;pack?:number;patrol?:boolean }

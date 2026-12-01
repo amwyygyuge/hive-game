@@ -1,5 +1,5 @@
-import type { PickupView, UpgradeId, Vec2 } from '../contracts';
-import { RULES, UPGRADES, WEAPONS } from './config';
+import type { PickupView, UpgradeId, UpgradeOption, Vec2, WeaponId } from '../contracts';
+import { RULES, TRIAL_WEAPONS, UPGRADES, WEAPONS } from './config';
 import { direction, distance, retain } from './math';
 import type { Run } from './Run';
 import { upgradePreview } from './UpgradePreview';
@@ -31,8 +31,15 @@ export class Progression {
     }
     if(this.run.snapshot.phase==='playing'&&p.pendingLevels>0) this.offer();
   }
+  private trialWeaponCandidate():WeaponId|undefined {
+    return TRIAL_WEAPONS.find(id=>!this.run.player.ownedWeapons.includes(id));
+  }
+  private isOfferable(option:Omit<UpgradeOption,'stacks'>):boolean {
+    if(this.run.player.stacks[option.id]>=option.maxStacks) return false;
+    return option.id!=='trialWeapon'||this.trialWeaponCandidate()!==undefined;
+  }
   private offer():void {
-    const eligible=Object.values(UPGRADES).filter(u=>this.run.player.stacks[u.id]<u.maxStacks);
+    const eligible=Object.values(UPGRADES).filter(option=>this.isOfferable(option));
     const choices:typeof eligible=[];
     while(choices.length<3&&eligible.length>0) {
       const weight=(line:keyof typeof LINE_WEIGHTS):number=>LINE_WEIGHTS[line]/eligible.filter(option=>option.line===line).length;
@@ -41,15 +48,20 @@ export class Progression {
       choices.push(eligible.splice(Math.max(0,selected),1)[0]!);
     }
     if(choices.length===0) { this.run.player.pendingLevels=0;return; }
-    this.run.snapshot.upgradeOptions=choices.map(u=>({...u,stacks:this.run.player.stacks[u.id],preview:upgradePreview(u.id,this.run.player)}));
+    const trialWeapon=this.trialWeaponCandidate();
+    this.run.snapshot.upgradeOptions=choices.map(option=>{
+      const card={...option,stacks:this.run.player.stacks[option.id],preview:upgradePreview(option.id,this.run.player)};
+      return option.id==='trialWeapon'&&trialWeapon?{...card,weapon:trialWeapon,description:`${RULES.trialWeaponDuration} 秒试用：${WEAPONS[trialWeapon].name}`}:card;
+    });
     this.run.snapshot.phase='upgrade';
   }
   choose(id:UpgradeId):void {
-    const state=this.run.snapshot;
-    if(state.phase!=='upgrade'||!state.upgradeOptions.some(u=>u.id===id)) return;
-    this.run.player.applyUpgrade(id);this.run.player.pendingLevels--;state.upgradeOptions=[];state.phase='playing';
+    const state=this.run.snapshot,option=state.upgradeOptions.find(u=>u.id===id);
+    if(state.phase!=='upgrade'||!option) return;
+    this.run.player.applyUpgrade(id,option.weapon);this.run.player.pendingLevels--;state.upgradeOptions=[];state.phase='playing';
     this.run.emit({type:'upgrade',x:this.run.player.x,z:this.run.player.z});
-    this.run.message(`强化已生效：${UPGRADES[id].name}。`);
+    const message=id==='trialWeapon'&&option.weapon?`军械空投：${WEAPONS[option.weapon].name} ${RULES.trialWeaponDuration} 秒。`:`强化已生效：${UPGRADES[id].name}。`;
+    this.run.message(message);
     if(this.run.player.pendingLevels>0) this.offer();
   }
   drop(args:{x:number;z:number;kind:PickupView['kind'];value:number}):void {

@@ -11,8 +11,8 @@ export type GatePhase = 'locked' | 'opening' | 'open';
 export type DamageType = 'contact' | 'projectile' | 'acid' | 'fire' | 'explosion';
 export type InteractionKind = 'execute' | 'battery' | 'shop' | 'gate' | 'door';
 export interface InteractionTarget extends Vec2 { kind: InteractionKind; id?: number }
-export type UpgradeId = 'health' | 'damage' | 'fireRate' | 'speed' | 'reload' | 'critical' | 'dash' | 'pickup' | 'regeneration' | 'flashlight' | 'nightVision' | 'quiet' | 'heartbeat' | 'greed' | 'learning';
-export interface UpgradeOption { id: UpgradeId; name: string; description: string; line: 'combat' | 'dark' | 'economy'; stacks: number; maxStacks: number; preview?: string }
+export type UpgradeId = 'health' | 'damage' | 'fireRate' | 'speed' | 'reload' | 'critical' | 'dash' | 'pickup' | 'regeneration' | 'flashlight' | 'nightVision' | 'quiet' | 'heartbeat' | 'greed' | 'learning' | 'trialWeapon';
+export interface UpgradeOption { id: UpgradeId; name: string; description: string; line: 'combat' | 'dark' | 'economy'; stacks: number; maxStacks: number; preview?: string; weapon?: WeaponId }
 export interface WeaponSpec { id: WeaponId; name: string; price: number; damage: number; rate: number; magazine: number; reload: number; noise: number; pellets: number; reserve: number; model: string }
 export interface PlayerView extends Vec2 {
   angle: number; hp: number; maxHp: number; level: number; xp: number; nextXp: number;
@@ -20,7 +20,7 @@ export interface PlayerView extends Vec2 {
   reloadRemaining: number; reloadTotal: number; dashRemaining: number; invulnerable: number;
   combo: number; comboRemaining: number; multiplier: number; adrenaline: number; slowRemaining: number;
   flashlightRange: number; nightVision: boolean; heartbeat: boolean; silenced: boolean;
-  isMoving: boolean; isParasitized: boolean; ownedWeapons: readonly WeaponId[]; previous:Pose; stacks: Readonly<Record<UpgradeId,number>>;
+  isMoving: boolean; isParasitized: boolean; ownedWeapons: readonly WeaponId[]; trialWeapon: WeaponId | null; trialRemaining: number; previous:Pose; stacks: Readonly<Record<UpgradeId,number>>;
 }
 export interface EnemyView extends Vec2 {
   id: number; kind: EnemyKind; angle: number; hp: number; maxHp: number; radius: number;

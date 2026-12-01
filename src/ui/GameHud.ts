@@ -59,6 +59,10 @@ export class GameHud {
   private isLoaded = false;
   private displayedBatteries = -1;
   private keyHints:Record<string,string>={};
+  private previousRunId = -1;
+  private previousDash = 0;
+  private previousAdrenaline = 0;
+  private previousCoins = 0;
 
   constructor(private readonly root: HTMLElement, private readonly callbacks: HudCallbacks) {
     Object.assign(this.levels,callbacks.initialLevels??DEFAULT_LEVELS);
@@ -222,6 +226,7 @@ export class GameHud {
 
   private updateVitals(snapshot: GameSnapshot): void {
     const player = snapshot.player;
+    this.updateReadiness(snapshot);
     const values: Record<string, string> = {
       health: `${Math.ceil(player.hp)} / ${player.maxHp}`, level: `LV ${player.level.toString().padStart(2, '0')}`,
       xp: `${Math.floor(player.xp)} / ${player.nextXp}`, weapon: WEAPONS[player.weapon].name,
@@ -257,6 +262,47 @@ export class GameHud {
     this.root.classList.toggle('low-health', player.hp / player.maxHp <= HEALTH_WARNING);
     this.root.classList.toggle('parasitized', player.isParasitized);
     this.root.classList.toggle('slow-motion', player.slowRemaining > 0);
+  }
+
+  private updateReadiness(snapshot:GameSnapshot):void {
+    const player=snapshot.player;
+    if (snapshot.runId !== this.previousRunId) {
+      this.previousRunId=snapshot.runId;
+      this.previousDash=player.dashRemaining;
+      this.previousAdrenaline=player.adrenaline;
+      this.previousCoins=player.coins;
+    }
+    this.updateDashReadiness(player);
+    this.updateAdrenalineReadiness(player);
+    this.updateWallet(player.coins);
+  }
+
+  private updateDashReadiness(player:PlayerView):void {
+    const isReady=player.dashRemaining<=0;
+    this.elements.dash.classList.toggle('is-ready',isReady);
+    if (isReady && this.previousDash>0) this.pulse(this.elements.dash);
+    this.previousDash=player.dashRemaining;
+  }
+
+  private updateAdrenalineReadiness(player:PlayerView):void {
+    const isReady=player.adrenaline>=1;
+    this.elements.adrenaline.classList.toggle('is-ready',isReady);
+    if (isReady && this.previousAdrenaline<1) this.pulse(this.elements.adrenaline);
+    this.previousAdrenaline=player.adrenaline;
+  }
+
+  private updateWallet(coins:number):void {
+    if (coins === this.previousCoins) return;
+    const className = coins > this.previousCoins ? 'is-gain' : 'is-spend';
+    this.elements.coins.classList.remove('is-gain','is-spend');
+    this.pulse(this.elements.coins,className);
+    this.previousCoins=coins;
+  }
+
+  private pulse(element:HTMLElement,className='is-pulse'):void {
+    element.classList.remove(className);
+    void element.offsetWidth;
+    element.classList.add(className);
   }
 
   private getReloadText(player: PlayerView): string {

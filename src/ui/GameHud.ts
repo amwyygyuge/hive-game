@@ -27,6 +27,7 @@ const INTERACTION_HINTS: Record<InteractionKind, HintResolver> = {
   },
 };
 const HEALTH_WARNING = 0.3;
+const DEATH_HOLD = 0.9;
 const LOW_AMMO_RATIO = 0.25;
 const COMBO_WARNING = 0.75;
 const DEFAULT_LEVELS: AudioLevels = { music: 0.5, effects: 0.7, ambience: 0.45, isMuted: false };
@@ -59,6 +60,8 @@ export class GameHud {
   private isLoaded = false;
   private displayedBatteries = -1;
   private displayedBossPhase = 0;
+  private lastPhase: GameSnapshot['phase'] = 'ready';
+  private deathHold = 0;
   private keyHints:Record<string,string>={};
   private previousRunId = -1;
   private previousDash = 0;
@@ -110,6 +113,7 @@ export class GameHud {
   toggleMap(): void { this.map.toggle(); }
 
   update(snapshot: GameSnapshot, frame: { dt: number; events?: readonly GameEvent[] }): void {
+    this.updateDeathHold(snapshot, frame.dt);
     this.updateOverlay(snapshot);
     const events = frame.events ?? NO_EVENTS;
     this.damage.update(snapshot.player, events, frame.dt);
@@ -187,11 +191,12 @@ export class GameHud {
   private formatHint(text:string):string {return text.replace(/\b[REFQ]\b|空格/g,key=>this.keyHints[key]??key);}
 
   private updateOverlay(snapshot: GameSnapshot): void {
-    const key = `${snapshot.phase}:${snapshot.isShopOpen}:${snapshot.player.level}:${snapshot.player.ownedWeapons.join(',')}:${snapshot.player.silenced}`;
+    const isHoldingDeath = snapshot.phase === 'lost' && this.deathHold > 0;
+    const key = `${snapshot.phase}:${snapshot.isShopOpen}:${snapshot.player.level}:${snapshot.player.ownedWeapons.join(',')}:${snapshot.player.silenced}:${isHoldingDeath ? 'hold' : 'show'}`;
     if (key === this.overlayKey) return;
     this.overlayKey = key;
     this.hud.hidden = snapshot.phase === 'ready';
-    const content = this.getOverlayContent(snapshot);
+    const content = isHoldingDeath ? '' : this.getOverlayContent(snapshot);
     this.overlay.innerHTML = content;
     this.overlay.className = `overlay ${snapshot.phase === 'ready' ? 'intro-overlay' : 'modal-overlay'} ${snapshot.isShopOpen ? 'is-shop' : ''}`;
     this.overlay.hidden = !content;
@@ -201,6 +206,13 @@ export class GameHud {
     this.root.dataset.phase = snapshot.phase;
     this.applyOverlayFocus(snapshot);
     this.applyKeyLabels();
+  }
+
+  private updateDeathHold(snapshot:GameSnapshot,dt:number):void {
+    if (snapshot.phase === 'lost' && this.lastPhase !== 'lost') this.deathHold=DEATH_HOLD;
+    else if (snapshot.phase !== 'lost') this.deathHold=0;
+    else this.deathHold=Math.max(0,this.deathHold-dt);
+    this.lastPhase=snapshot.phase;
   }
 
   private applyOverlayFocus(snapshot: GameSnapshot): void {

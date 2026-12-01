@@ -1,4 +1,4 @@
-import { AnimationAction, Box3, Group, Mesh, Vector3 } from 'three';
+import { AnimationAction, Box3, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three';
 import type { EnemyView, FrameTiming, GameSnapshot, PlayerView, WeaponId } from '../contracts';
 import { AssetLibrary, type ModelInstance } from './AssetLibrary';
 import { applyActorFx, type ActorFxUniforms } from './MaterialEffects';
@@ -10,6 +10,7 @@ import { ArmAim } from './ArmAim';
 
 const ACTOR = { idle:'Idle', run:'Run', walk:'Walk', shadowRange:18, eliteScale:1.2, corpseTilt:1.35, floatingHeight:1.2, flashDecay:7, baseRim:0.08, eliteRim:0.34, nightVisionRim:0.75, executeRim:0.4, playerRim:0.14 } as const;
 const RIM_COLORS = { player:0xa9d8e8, enemy:0x8fb6c4, elite:0xd9a066, nightVision:0x3bf7c0, execute:0xffc871 } as const;
+const ELITE_RING = { inner:0.62, outer:0.8, segments:28, y:0.035, opacity:0.5, pulse:2.4, amplitude:0.12 } as const;
 
 export class ActorView {
   readonly group=new Group();
@@ -26,6 +27,7 @@ export class ActorView {
   private readonly previous=new Vector3();
   private isPlaced=false;
   private readonly mimic:ModelInstance|null;
+  private readonly eliteRing:Mesh|null;
   private readonly pose={x:0,z:0,angle:0};
   private readonly meshes:Mesh[]=[];
   private hasShadow=true;
@@ -42,6 +44,8 @@ export class ActorView {
     this.model.root.traverse(object=>{if(object instanceof Mesh) this.meshes.push(object);});
     this.mimic=enemy?.kind==='mimic'?assets.create(MODEL.battery):null;
     this.alignModel();
+    this.eliteRing=enemy?.isElite?this.createEliteRing():null;
+    if(this.eliteRing) this.group.add(this.eliteRing);
     if(this.mimic) {this.mimic.root.scale.setScalar(0.35);this.group.add(this.mimic.root);}
     if(!enemy) this.attachWeaponAnchor();
   }
@@ -51,6 +55,14 @@ export class ActorView {
     this.model.root.position.x-=(bounds.min.x+bounds.max.x)/2;
     this.model.root.position.z-=(bounds.min.z+bounds.max.z)/2;
     this.model.root.position.y-=bounds.min.y;
+  }
+
+  private createEliteRing():Mesh {
+    const geometry=new RingGeometry(ELITE_RING.inner,ELITE_RING.outer,ELITE_RING.segments);
+    const material=new MeshBasicMaterial({color:RIM_COLORS.elite,transparent:true,opacity:ELITE_RING.opacity,depthWrite:false,side:DoubleSide});
+    const ring=new Mesh(geometry,material);
+    ring.rotation.x=-Math.PI/2;ring.position.y=ELITE_RING.y;ring.renderOrder=2;
+    return ring;
   }
 
   private attachWeaponAnchor():void {
@@ -106,6 +118,10 @@ export class ActorView {
     const scale=enemy.isElite?ACTOR.eliteScale:1;
     this.group.scale.setScalar(scale);
     this.updateMimic(enemy);
+    if(this.eliteRing) {
+      this.eliteRing.visible=!enemy.isDead;
+      (this.eliteRing.material as MeshBasicMaterial).opacity=ELITE_RING.opacity+Math.sin(snapshot.time.worldElapsed*ELITE_RING.pulse+enemy.id)*ELITE_RING.amplitude;
+    }
     this.animateEnemy(enemy,{dt,elapsed:snapshot.time.worldElapsed});
     this.updateMaterials(enemy,{dt:timing.playerDelta,range,nightVision:p.nightVision});
     const hasShadow=range<ACTOR.shadowRange&&!enemy.isDead;
@@ -177,5 +193,9 @@ export class ActorView {
     this.model.mixer.update(dt);
   }
 
-  dispose():void {this.weapon?.dispose();this.mimic?.dispose();this.model.dispose();this.group.removeFromParent();}
+  dispose():void {
+    this.weapon?.dispose();this.mimic?.dispose();this.model.dispose();
+    if(this.eliteRing) {this.eliteRing.geometry.dispose();(this.eliteRing.material as MeshBasicMaterial).dispose();}
+    this.group.removeFromParent();
+  }
 }

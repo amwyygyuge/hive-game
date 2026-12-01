@@ -266,6 +266,8 @@ stateDiagram-v2
 - Boss HUD 用 `data-phase` 切换血条颜色；阶段变化时加一次 `is-phase-shift` 边框脉冲，和 `bossPhase` 事件同帧但不重复消费事件。
 - `bossPhase` 也进入 `WeaponFeedback`：近距离阶段转场给短震屏和一次限幅停顿，`prefers-reduced-motion` 或远距离时降级。
 - `MusicMixer` 按当前 Boss 的阶段在原主题上叠加 `rhythm / bio`，第三阶段额外引入 `frenzy` stem；不替换沙虫 / 蛞蝓主题。
+- 精英敌人除金色轮廓外，脚下有独立金色地面环；环仅随精英生死显隐和呼吸，不参与碰撞或命中判定。
+- 死亡后 HUD 保留 0.9 秒战场画面再弹结算，让受击、死亡音和红色反馈先落地；`deathHold` 只延迟覆盖层，不暂停领域或继续接收输入。
 
 ## 10. 正式音频替换示例
 

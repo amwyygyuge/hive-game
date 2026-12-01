@@ -203,8 +203,8 @@ test('resource completing after cancellation is released, not resurrected',async
 test('preferences persist and reject reserved or duplicate key bindings',()=>{
   const memory={text:null as string|null},storage={getItem:()=>memory.text,setItem:(_key:string,text:string)=>{memory.text=text;}};
   const preferences=new Preferences(storage);assert.equal(preferences.setBinding('up','KeyZ'),true);assert.equal(preferences.setBinding('down','KeyZ'),false);assert.equal(preferences.setBinding('up','Escape'),false);
-  preferences.value.quality='low';preferences.value.audio.music=0.2;preferences.value.reducedMotion=true;preferences.save();
-  const restored=new Preferences(storage);assert.equal(restored.value.keys.up,'KeyZ');assert.equal(restored.value.quality,'low');assert.equal(restored.value.audio.music,0.2);assert.equal(restored.value.reducedMotion,true);
+  preferences.value.quality='low';preferences.value.audio.music=0.2;preferences.value.reducedMotion=true;preferences.value.showSoundCues=true;preferences.save();
+  const restored=new Preferences(storage);assert.equal(restored.value.keys.up,'KeyZ');assert.equal(restored.value.quality,'low');assert.equal(restored.value.audio.music,0.2);assert.equal(restored.value.reducedMotion,true);assert.equal(restored.value.showSoundCues,true);
 });
 
 test('malformed saved preferences do not break initialization',()=>{

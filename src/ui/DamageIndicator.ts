@@ -1,4 +1,5 @@
 import type { GameEvent, Vec2 } from '../contracts';
+import { screenEdgeAngle } from './screenEdge';
 
 const INDICATOR = {
   transientSlots: 5,
@@ -86,7 +87,7 @@ export class DamageIndicator {
     this.flashLife = INDICATOR.flashLife;
     this.flashStrength = Math.min(INDICATOR.flashMax, (isDot ? INDICATOR.flashDotBase : INDICATOR.flashBase) + amount / INDICATOR.flashScale);
     const arc = isDot ? this.dot : this.transient[this.cursor++ % this.transient.length];
-    const angle = Math.atan2(event.x - player.x, -(event.z - player.z));
+    const angle = screenEdgeAngle(player,event);
     arc.life = arc.lifetime = isDot ? INDICATOR.dotLife : INDICATOR.transientLife;
     arc.opacity = isDot ? INDICATOR.dotOpacity : Math.min(1, INDICATOR.baseOpacity + amount / INDICATOR.damageScale * INDICATOR.damageOpacity);
     arc.node.style.transform = `rotate(${angle}rad)`;

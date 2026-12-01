@@ -273,6 +273,7 @@ stateDiagram-v2
 - 升级卡显示当前 → 下一层的实际数值（伤害、射速、换弹、移速、冲刺冷却等），由 `UpgradePreview` 按当前武器、层数与消音状态计算；商店武器显示理论 DPS 对比，DPS 定义为单发伤害 × 弹丸数 × 射速，不含换弹与护甲。
 - 开门围攻每次刷波发 `gateWave`（序号 + `isElite`）；倒计时 HUD 显示当前波次，精英波额外触发一次 `siege` 横幅与 `alert.queen`，普通波不刷屏提示。
 - 设置面板新增“减少动态效果”，独立于系统 `prefers-reduced-motion`；开启后在 `#app` 上禁用 CSS 动画/过渡，并让 `WeaponFeedback` 关闭震动与顿帧，状态持久化到本地偏好。
+- 设置面板新增“声音可视化”：`SoundCueIndicator` 把 `enemyWarning / enemyAttack` 映射为屏幕边缘方向标记（预警红、攻击金），默认关闭；方向角与受伤弧共用 `screenEdgeAngle`，不再各写一套 atan2。
 
 ## 10. 正式音频替换示例
 

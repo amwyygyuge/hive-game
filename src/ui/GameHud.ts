@@ -4,6 +4,7 @@ import { powerStage } from '../domain/PowerGrid';
 import { BOSS_PHASE_EVENTS, bossPhase, bossPhaseBanner, isBossKind } from '../domain/BossPhases';
 import { TacticalMap } from './TacticalMap';
 import { DamageIndicator } from './DamageIndicator';
+import { SoundCueIndicator } from './SoundCueIndicator';
 import { HudBanner } from './HudBanner';
 import { formatTime, percent, renderIntro, renderPause, renderResult, renderShop, renderUpgrade } from './templates';
 import { DEFAULT_BINDINGS, type KeyBindings } from '../app/Preferences';
@@ -52,6 +53,7 @@ export class GameHud {
   private readonly hud: HTMLElement;
   private readonly map: TacticalMap;
   private readonly damage: DamageIndicator;
+  private readonly soundCues: SoundCueIndicator;
   private readonly banner: HudBanner;
   private readonly elements: Record<string, HTMLElement>;
   private readonly lifecycle = new AbortController();
@@ -79,6 +81,7 @@ export class GameHud {
     this.hud = requireElement(root, '#hud');
     this.map = new TacticalMap(requireElement<HTMLCanvasElement>(root, '#tactical-map'));
     this.damage = new DamageIndicator(this.hud);
+    this.soundCues = new SoundCueIndicator(this.hud);
     this.banner = new HudBanner(root);
     this.elements = Object.fromEntries(Array.from(root.querySelectorAll<HTMLElement>('[data-hud]')).map((element) => [element.dataset.hud ?? '', element]));
     const options = { signal: this.lifecycle.signal };
@@ -119,7 +122,7 @@ export class GameHud {
     this.updateDeathHold(snapshot, frame.dt);
     this.updateOverlay(snapshot);
     const events = frame.events ?? NO_EVENTS;
-    this.damage.update(snapshot.player, events, frame.dt);
+    this.damage.update(snapshot.player, events, frame.dt);this.soundCues.update(snapshot.player, events, frame.dt);
     this.showBanners(events);
     this.banner.update(frame.dt);
     this.elapsed += frame.dt;
@@ -132,7 +135,9 @@ export class GameHud {
     this.map.draw(snapshot);
   }
 
-  dispose(): void { this.lifecycle.abort(); this.damage.dispose(); this.banner.dispose(); }
+  setSoundCues(isEnabled:boolean):void {this.soundCues.setEnabled(isEnabled);}
+
+  dispose(): void { this.lifecycle.abort(); this.damage.dispose(); this.soundCues.dispose(); this.banner.dispose(); }
 
   private showBanners(events: readonly GameEvent[]): void {
     for (const event of events) {

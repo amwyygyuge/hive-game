@@ -82,9 +82,9 @@ export class GameApplication {
   }
 
   private applyPreferences():void {
-    const {quality,screenShake,showWarnings,reducedMotion}=this.preferences.value;
+    const {quality,screenShake,showWarnings,showSoundCues,reducedMotion}=this.preferences.value;
     this.root.classList.toggle('reduced-motion',reducedMotion);
-    this.renderer.setPreferences({quality,screenShake,showWarnings,reducedMotion});
+    this.renderer.setPreferences({quality,screenShake,showWarnings,reducedMotion});this.hud.setSoundCues(showSoundCues);
     this.input.setBindings(this.preferences.value.keys);this.hud.setBindings(this.preferences.value.keys);
   }
 

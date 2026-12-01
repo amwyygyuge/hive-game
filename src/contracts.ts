@@ -37,13 +37,17 @@ export interface RegionView extends Vec2 { id: number; name: string; subtitle: s
 export interface Decoration extends Vec2 { model: string; angle: number; scale: number }
 export interface BlockerView { x: number; z: number; width: number; depth: number; active: boolean }
 export interface WorldLayout { width: number; depth: number; spawn: Vec2; shop: Vec2; gate: Vec2; exit: Vec2; walls: WallView[]; blockers: BlockerView[]; regions: RegionView[]; decorations: Decoration[] }
+export interface RunStatsView {
+  shotsFired: number; shotsHit: number; damageDealt: number; damageTaken: number;
+  maxCombo: number; lastCause: string;
+}
 export interface GameState {
   phase: RunPhase; elapsed: number; seed: number; player: PlayerView; runId:number; time:TimeView;
   enemies: EnemyView[]; projectiles: ProjectileView[]; pickups: PickupView[];
   batteries: BatteryView[]; hazards: HazardView[]; props: PropView[];
   batteriesCollected: number; gatePhase: GatePhase; gateRemaining: number;
   upgradeOptions: UpgradeOption[]; isShopOpen: boolean; message: string;
-  regionName: string; world: WorldLayout; interaction?: InteractionTarget | null;
+  regionName: string; world: WorldLayout; interaction?: InteractionTarget | null; stats?: RunStatsView;
 }
 export type GameSnapshot = DeepReadonly<GameState>;
 export interface InputFrame { moveX: number; moveZ: number; aim: Vec2; isFiring: boolean; dash: boolean; reload: boolean; interact: boolean; execute: boolean; adrenaline: boolean }
@@ -52,7 +56,7 @@ export type GameAction =
   | { type: 'upgrade'; id: UpgradeId }
   | { type: 'buy'; id: WeaponId | 'silencer' | 'ammo' | 'health' }
   | { type: 'equip'; id: WeaponId };
-export type GameEventType = 'shot' | 'hit' | 'kill' | 'hurt' | 'reload' | 'empty' | 'pickup' | 'battery' | 'gate' | 'win' | 'death' | 'upgrade' | 'purchase' | 'dash' | 'execute' | 'adrenaline' | 'explosion' | 'sever' | 'enemyCue' | 'enemyWarning' | 'enemyAttack' | 'step' | 'combo' | 'power' | 'levelUp' | 'xp' | 'propHit' | 'parasite';
+export type GameEventType = 'shot' | 'hit' | 'kill' | 'hurt' | 'reload' | 'empty' | 'pickup' | 'battery' | 'gate' | 'win' | 'death' | 'upgrade' | 'purchase' | 'dash' | 'execute' | 'adrenaline' | 'explosion' | 'sever' | 'enemyCue' | 'enemyWarning' | 'enemyAttack' | 'step' | 'combo' | 'power' | 'levelUp' | 'xp' | 'propHit' | 'parasite' | 'bossPhase';
 export type HitPart = 'body' | 'segment' | 'leg' | 'abdomen' | 'horn' | 'wing' | 'arm';
 export interface AttackIdentity {sourceId:number;shotId:number;weapon?:WeaponId;isCritical:boolean}
 export interface HitResult extends AttackIdentity {targetId:number;part:HitPart;isArmored:boolean;isLethal:boolean;damage:number}

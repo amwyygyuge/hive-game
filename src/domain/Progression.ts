@@ -8,7 +8,7 @@ export class Progression {
   constructor(private readonly run:Run) {}
   kill():void {
     const p=this.run.player;
-    p.kills++;p.combo++;p.comboRemaining=RULES.comboWindow;p.adrenaline=Math.min(1,p.adrenaline+1/RULES.adrenalineKills);
+    p.kills++;p.combo++;p.comboRemaining=RULES.comboWindow;p.adrenaline=Math.min(1,p.adrenaline+1/RULES.adrenalineKills);this.run.stats.recordCombo(p.combo);
     p.multiplier=COMBO_TIERS.find(tier=>p.combo>=tier.kills)?.multiplier??1;
     if([10,25,50].includes(p.combo)) this.run.emit({type:'combo',x:p.x,z:p.z,value:p.combo});
   }

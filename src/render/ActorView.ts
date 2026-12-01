@@ -8,8 +8,8 @@ import { interpolatePose } from './interpolation';
 import { WEAPON_LENGTH, WEAPON_MOUNT } from '../domain/WeaponGeometry';
 import { ArmAim } from './ArmAim';
 
-const ACTOR = { idle:'Idle', run:'Run', walk:'Walk', shadowRange:18, eliteScale:1.2, corpseTilt:1.35, floatingHeight:1.2, flashDecay:7, baseRim:0.08, nightVisionRim:0.75, executeRim:0.4, playerRim:0.14 } as const;
-const RIM_COLORS = { player:0xa9d8e8, enemy:0x8fb6c4, nightVision:0x3bf7c0, execute:0xffc871 } as const;
+const ACTOR = { idle:'Idle', run:'Run', walk:'Walk', shadowRange:18, eliteScale:1.2, corpseTilt:1.35, floatingHeight:1.2, flashDecay:7, baseRim:0.08, eliteRim:0.34, nightVisionRim:0.75, executeRim:0.4, playerRim:0.14 } as const;
+const RIM_COLORS = { player:0xa9d8e8, enemy:0x8fb6c4, elite:0xd9a066, nightVision:0x3bf7c0, execute:0xffc871 } as const;
 
 export class ActorView {
   readonly group=new Group();
@@ -151,12 +151,19 @@ export class ActorView {
     this.flash=Math.max(0,this.flash-options.dt*ACTOR.flashDecay);
     const isNightVision=options.nightVision&&options.range<RENDER.nightVisionRange;
     for(const fx of this.fx) {
+      const rim=this.rimStyle(enemy,isNightVision);
       fx.flashStrength.value=this.flash;
-      fx.rimStrength.value=isNightVision?ACTOR.nightVisionRim:ACTOR.baseRim;
-      fx.rimColor.value.set(isNightVision?RIM_COLORS.nightVision:RIM_COLORS.enemy);
+      fx.rimStrength.value=rim.strength;
+      fx.rimColor.value.set(rim.color);
       fx.tint.value.set(enemy.isDead?0x693c3b:0xffffff);
       if(enemy.isExecutable&&!enemy.isDead) {fx.rimColor.value.set(RIM_COLORS.execute);fx.rimStrength.value=ACTOR.executeRim+Math.sin(enemy.stateTime*12)*0.3;}
     }
+  }
+
+  private rimStyle(enemy:EnemyView,isNightVision:boolean):{color:number;strength:number} {
+    if(isNightVision) return {color:RIM_COLORS.nightVision,strength:ACTOR.nightVisionRim};
+    if(enemy.isElite) return {color:RIM_COLORS.elite,strength:ACTOR.eliteRim};
+    return {color:RIM_COLORS.enemy,strength:ACTOR.baseRim};
   }
 
   hit():void {this.flash=0.7;}

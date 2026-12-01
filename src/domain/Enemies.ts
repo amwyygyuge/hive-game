@@ -128,7 +128,7 @@ export class Enemies {
       if(enemy.aux<PARASITE.tickSeconds) return;
       enemy.aux=0;
       const damage=enemy.damage*PARASITE.tickSeconds;
-      this.run.combat.damage.hurtPlayer({amount:damage,from:enemy,ignoresGrace:true});
+      this.run.combat.damage.hurtPlayer({amount:damage,from:enemy,ignoresGrace:true,sourceKind:enemy.kind,sourceId:enemy.id});
       this.run.emit({type:'parasite',x:enemy.x,z:enemy.z,value:damage});
       return;
     }

@@ -4,6 +4,7 @@ import { GameSession } from '../src/domain/GameSession';
 import { Run } from '../src/domain/Run';
 import { RULES } from '../src/domain/config';
 import { Sight } from '../src/domain/Sight';
+import { PLAYER_ID } from '../src/domain/WeaponGeometry';
 import type { GameEvent, InputFrame } from '../src/contracts';
 
 const STEP=1/60;
@@ -303,4 +304,28 @@ test('sight culls stop at walls and closed door footprints only',()=>{
   for(const point of polygon.points.slice(0,polygon.count)) {
     assert.ok(point.x>=-40&&point.x<=40&&point.z>=-40&&point.z<=40);
   }
+});
+
+test('run summary tracks shots, player damage, combos and death cause',()=>{
+  const run=createRun();isolate(run);
+  run.controller.step(STEP,{...INPUT,isFiring:true,aim:{x:0,z:0}});
+  assert.equal(run.stats.shotsFired,1);
+  const bug=run.creatures.spawn({kind:'bug',x:1,z:6})!;bug.isVulnerable=true;
+  run.combat.damage.hit({enemy:bug,amount:8,point:bug,attack:{sourceId:PLAYER_ID,shotId:2,isCritical:false}});
+  run.combat.damage.hit({enemy:bug,amount:6,point:bug,attack:{sourceId:PLAYER_ID,shotId:2,isCritical:false}});
+  assert.equal(run.stats.shotsHit,1);assert.equal(run.stats.damageDealt,14);
+  run.combat.damage.kill(bug);assert.equal(run.stats.maxCombo,1);
+  run.combat.damage.hurtPlayer({amount:9,from:bug,damageType:'contact',sourceKind:bug.kind,sourceId:bug.id});
+  assert.equal(run.stats.damageTaken,9);assert.equal(run.stats.lastCause,'虫群');
+});
+
+test('boss phase transitions emit once at health thresholds',()=>{
+  const events:GameEvent[]=[];const run=new Run(321,{id:0,events});run.snapshot.phase='playing';isolate(run);
+  const worm=run.creatures.spawn({kind:'worm',x:4,z:6})!;worm.isVulnerable=true;
+  const attack={sourceId:PLAYER_ID,shotId:1,isCritical:false};
+  run.combat.damage.hit({enemy:worm,amount:700,point:worm,attack});
+  run.combat.damage.hit({enemy:worm,amount:900,point:worm,attack});
+  const phases=events.filter(event=>event.type==='bossPhase');
+  assert.deepEqual(phases.map(event=>event.value),[2,3]);
+  assert.ok(phases.every(event=>event.kind==='worm'));
 });

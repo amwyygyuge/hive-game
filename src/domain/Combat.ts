@@ -42,7 +42,7 @@ export class Combat {
     if(bullet.isRocket) { this.run.environment.explode({x:bullet.x,z:bullet.z,radius:RULES.rocketRadius,enemy:bullet.damage,player:bullet.damage/2,attack:bullet});return; }
     if(hit.enemy) { this.damage.hit({enemy:hit.enemy,amount:bullet.damage,point:{x:bullet.x,z:bullet.z},attack:bullet});return; }
     if(hit.prop) { this.run.environment.hitProp(hit.prop,bullet.damage);return; }
-    if(hit.player) this.damage.hurtPlayer({amount:bullet.damage,from:bullet.previous,damageType:'projectile'});
+    if(hit.player) this.damage.hurtPlayer({amount:bullet.damage,from:bullet.previous,damageType:'projectile',sourceId:bullet.sourceId});
   }
   private sweep(bullet:Projectile,to:Vec2):{t:number;enemy?:Enemy;player?:boolean;prop?:PropView} {
     const ray=this.run.world.ray(bullet,to);

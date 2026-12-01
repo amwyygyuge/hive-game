@@ -64,7 +64,7 @@ export class PlayerController {
     if(p.ammo===0) {
       this.run.emit({type:'empty',x:p.x,z:p.z,weapon:p.weapon});p.fireCooldown=0.3;this.reload();return;
     }
-    p.ammo--;p.fireCooldown=1/(w.rate*(1+0.08*p.stacks.fireRate));
+    p.ammo--;p.fireCooldown=1/(w.rate*(1+0.08*p.stacks.fireRate));this.run.stats.recordShot();
     this.run.combat.shoot();this.run.gunHeat=clamp(this.run.gunHeat+RULES.gunHeatPerShot);
     this.run.lastGun.x=p.x;this.run.lastGun.z=p.z;
     const noise=w.noise*(p.silenced?0.2:1);

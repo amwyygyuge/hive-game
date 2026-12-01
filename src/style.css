@@ -38,6 +38,8 @@ button:hover:not(:disabled) { color: #fff; border-color: var(--green); }
 .event-banner.is-power strong { color: #e4c18b; }
 .event-banner.is-level { border-color: var(--green); }
 .event-banner.is-level strong { color: var(--green); }
+.event-banner.is-boss { border-color: #e05a4a; }
+.event-banner.is-boss strong { color: #f1a08f; }
 .slow-motion #viewport { filter: saturate(.65) contrast(1.07); }
 .brand-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 12; height: 82px; display: flex; align-items: center; gap: 28px; padding: 0 42px; border-bottom: 1px solid var(--line); background: linear-gradient(#071014bc, transparent); }
 .brand-bar a { text-decoration: none; color: var(--ink); font-size: 17px; font-weight: 750; letter-spacing: .12em; }
@@ -144,6 +146,7 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .result-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 25px; padding: 35px 0; margin: 25px 0; border-block: 1px solid var(--line); }
 .result-stats b { font: 36px monospace; color: var(--green); }
 .result-stats span { display: block; color: #8ba18e; font-size: 11px; margin-top: 9px; }
+.result-cause { margin: -8px 0 28px; color: #c79f8d; font-size: 12px; letter-spacing: 0.04em; }
 .is-shop { place-items: center end; padding: 100px 35px 60px; background: none; backdrop-filter: none; pointer-events: none; }
 .shop-panel { pointer-events: auto; width: min(460px, 46vw); max-height: calc(100dvh - 160px); overflow-y: auto; background: #0b1719f2; padding: 25px; box-shadow: 0 25px 70px #0008; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; }

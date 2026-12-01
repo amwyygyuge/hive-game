@@ -1,14 +1,22 @@
 import type { Enemy } from './entities';
 import type { Run } from './Run';
-import type { AttackIdentity, DamageType, HitPart, HitResult, Vec2 } from '../contracts';
+import type { AttackIdentity, DamageType, EnemyKind, HitPart, HitResult, Vec2 } from '../contracts';
 import { ENEMY_SPECS, RULES } from './config';
 import { angleDelta, angleTo, direction, distance } from './math';
+import { PLAYER_ID } from './WeaponGeometry';
+import { bossPhase, isBossKind } from './BossPhases';
 
 const PART_ARC = 0.55;
 const REWARD = { eliteGold: 10, eliteXp: 15, knockback: 0.25, vulnerableSlow: 0.5 } as const;
 const SEVERABLE: Partial<Record<Enemy['kind'], boolean>> = { centipede:true, crab:true, spider:true, corpseSpider:true, beetle:true, wasp:true, mantis:true };
 const PARTS:Partial<Record<Enemy['kind'],HitPart>>={centipede:'segment',crab:'leg',spider:'abdomen',corpseSpider:'abdomen',beetle:'horn',wasp:'wing',mantis:'arm'};
+const DAMAGE_CAUSES:Record<DamageType,string>={contact:'虫群',projectile:'虫群',acid:'酸液',fire:'火焰',explosion:'爆炸'};
 
+function damageCause(args:{damageType?:DamageType;sourceKind?:EnemyKind}):string {
+  if (args.sourceKind === 'parasite') return '寄生';
+  if (args.damageType) return DAMAGE_CAUSES[args.damageType];
+  return args.sourceKind ? '虫群' : '环境';
+}
 export class Damage {
   constructor(private readonly run: Run) {}
 
@@ -20,8 +28,12 @@ export class Damage {
     const damage = Math.min(enemy.hp,Math.max(0,amount)*(isArmored ? RULES.armorScale : 1));
     const attack=args.attack??{sourceId:0,shotId:this.run.nextId(),isCritical:false};
     const part=this.getPart(enemy,point);
+    const previousBossPhase = isBossKind(enemy.kind) ? bossPhase(enemy.hp, enemy.maxHp) : 0;
     enemy.hp-=damage;enemy.aggro=true;
+    if (attack.sourceId === PLAYER_ID) this.run.stats.recordHit(attack.shotId, damage);
     this.strikePart({enemy,amount:damage,part,attack});
+    const nextBossPhase = isBossKind(enemy.kind) ? bossPhase(enemy.hp, enemy.maxHp) : 0;
+    if (enemy.hp > 0 && nextBossPhase > previousBossPhase) this.run.emit({type:'bossPhase',x:enemy.x,z:enemy.z,kind:enemy.kind,value:nextBossPhase,targetId:enemy.id});
     const hit:HitResult={sourceId:attack.sourceId,shotId:attack.shotId,weapon:attack.weapon,isCritical:attack.isCritical,targetId:enemy.id,part,isArmored,isLethal:enemy.hp<=0,damage};
     this.run.emit({type:'hit',x:enemy.x,z:enemy.z,kind:enemy.kind,value:damage,sourceId:attack.sourceId,targetId:enemy.id,shotId:attack.shotId,weapon:attack.weapon,hit});
     this.knockBack(enemy,point);this.run.indexEnemy(enemy);
@@ -100,12 +112,14 @@ export class Damage {
     if (this.run.random.next() < RULES.ammoChance) this.run.progression.drop({x:enemy.x,z:enemy.z,kind:'ammo',value:1});
   }
 
-  hurtPlayer(args: { amount: number; from: Vec2; ignoresGrace?: boolean; damageType?: DamageType }): void {
+  hurtPlayer(args: { amount: number; from: Vec2; ignoresGrace?: boolean; damageType?: DamageType; sourceKind?:EnemyKind; sourceId?:number }): void {
     const p = this.run.player;
     if (this.run.snapshot.phase !== 'playing' || (!args.ignoresGrace && p.invulnerable > 0)) return;
     p.hp = Math.max(0, p.hp - args.amount);
     p.invulnerable = args.ignoresGrace ? p.invulnerable : RULES.hitGrace;
     if (!args.ignoresGrace) this.run.emit({type:'hurt',x:args.from.x,z:args.from.z,value:args.amount,damageType:args.damageType});
+    const sourceKind = args.sourceKind ?? (args.sourceId !== undefined ? this.run.enemies.find(enemy=>enemy.id===args.sourceId)?.kind : undefined);
+    this.run.stats.recordDamage(args.amount, damageCause({damageType:args.damageType,sourceKind}));
     if (p.hp > 0) return;
     this.run.snapshot.phase = 'lost';
     this.run.snapshot.isShopOpen = false;
@@ -115,7 +129,7 @@ export class Damage {
   contact(enemy: Enemy, reach = enemy.radius + RULES.playerRadius): void {
     if (distance(enemy, this.run.player) > reach || enemy.cooldown > 0 || !this.run.world.visible(enemy,this.run.player)) return;
     this.run.emit({type:'enemyAttack',x:enemy.x,z:enemy.z,kind:enemy.kind,sourceId:enemy.id,targetId:0,state:enemy.state});
-    this.hurtPlayer({amount:enemy.damage,from:enemy,damageType:'contact'});
+    this.hurtPlayer({amount:enemy.damage,from:enemy,damageType:'contact',sourceKind:enemy.kind,sourceId:enemy.id});
     enemy.cooldown = 1;
   }
 }

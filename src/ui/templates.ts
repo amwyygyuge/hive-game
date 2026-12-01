@@ -1,9 +1,10 @@
-import type { GameSnapshot, WeaponId } from '../contracts';
+import type { GameSnapshot, RunStatsView, WeaponId } from '../contracts';
 import { SHOP_ITEMS, WEAPONS } from '../domain/config';
 
 const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'pulse', 'rocket'];
 const SECONDS_PER_MINUTE = 60;
 const PERCENT = 100;
+const EMPTY_STATS:RunStatsView={shotsFired:0,shotsHit:0,damageDealt:0,damageTaken:0,maxCombo:0,lastCause:'未知'};
 
 export function formatTime(seconds: number): string {
   const minutes = Math.floor(seconds / SECONDS_PER_MINUTE).toString().padStart(2, '0');
@@ -72,10 +73,15 @@ export function renderPause(): string {
 
 export function renderResult(snapshot: GameSnapshot): string {
   const hasWon = snapshot.phase === 'won';
+  const stats = snapshot.stats ?? EMPTY_STATS;
+  const accuracy = stats.shotsFired > 0 ? Math.round(stats.shotsHit / stats.shotsFired * 100) : 0;
   return `<section class="modal-content result-panel"><p class="eyebrow">${hasWon ? 'EXTRACTION COMPLETE' : 'SIGNAL LOST'}</p>
     <h2>${hasWon ? '你带回了光。' : '巢穴记住了你。'}</h2><p class="muted">${hasWon ? '六块电池。最后三十秒。一次生还。' : '这不是安全区。下一次，听清黑暗里的声音。'}</p>
     <div class="result-stats"><div><b>${formatTime(snapshot.elapsed)}</b><span>行动时间</span></div><div><b>${snapshot.player.kills}</b><span>击杀</span></div>
-    <div><b>${snapshot.batteriesCollected}/6</b><span>回收电池</span></div><div><b>${snapshot.player.level}</b><span>适应等级</span></div></div>
+    <div><b>${snapshot.batteriesCollected}/6</b><span>回收电池</span></div><div><b>${snapshot.player.level}</b><span>适应等级</span></div>
+    <div><b>${accuracy}%</b><span>命中率</span></div><div><b>${Math.round(stats.damageDealt)}</b><span>造成伤害</span></div>
+    <div><b>${Math.round(stats.damageTaken)}</b><span>承受伤害</span></div><div><b>${stats.maxCombo}</b><span>最高连杀</span></div></div>
+    <p class="result-cause">${hasWon ? '撤离成功：所有威胁都被甩在身后。' : `最后一击：${stats.lastCause}`}</p>
     <button class="primary" data-action="restart">再次深入 ↗</button></section>`;
 }
 

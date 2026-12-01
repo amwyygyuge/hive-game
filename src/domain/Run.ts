@@ -12,11 +12,13 @@ import { PlayerController } from './PlayerController';
 import type { InputFrame } from '../contracts';
 import { RULES } from './config';
 import { SpatialIndex } from './SpatialIndex';
+import { RunStats } from './RunStats';
 export class Run {
   readonly random:Random; readonly world=new World(); readonly player=new Player();
   readonly enemies:Enemy[]=[]; readonly projectiles:Projectile[]=[];readonly pickups:PickupView[]=[];
   readonly batteries:BatteryView[]=[];readonly hazards:HazardView[]=[];readonly props:PropView[]=[];
   readonly snapshot:GameState;
+  readonly stats=new RunStats();
   readonly spatial=new SpatialIndex<Enemy>();
   readonly activeEnemies:Enemy[]=[];
   readonly combat:Combat;readonly creatures:Enemies;readonly environment:Environment;
@@ -27,6 +29,7 @@ export class Run {
     this.snapshot={phase:'ready',elapsed:0,seed,runId:0,time:{tick:0,worldElapsed:0,worldScale:1,playerDelta:0,worldDelta:0},player:this.player,enemies:this.enemies,projectiles:this.projectiles,pickups:this.pickups,batteries:this.batteries,hazards:this.hazards,props:this.props,batteriesCollected:0,gatePhase:'locked',gateRemaining:0,upgradeOptions:[],isShopOpen:false,message:'集齐六块电池，返回南部大门。',regionName:'南部补给站',world:this.world.layout};
     this.snapshot.runId=this.nextId();
     this.snapshot.interaction=null;
+    this.snapshot.stats=this.stats;
     this.combat=new Combat(this);this.creatures=new Enemies(this);this.environment=new Environment(this);
     this.progression=new Progression(this);this.objectives=new Objectives(this);this.director=new Director(this);
     this.controller=new PlayerController(this);this.environment.populate();this.director.populate();this.objectives.populate();

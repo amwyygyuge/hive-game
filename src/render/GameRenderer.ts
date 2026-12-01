@@ -19,11 +19,13 @@ import { WeaponFeedback } from './WeaponFeedback';
 import { CorpseManager } from './CorpseManager';
 import { DebrisPool } from './DebrisPool';
 import { interpolatePose } from './interpolation';
+import { WarningMarkers } from './WarningMarkers';
 interface ContextHooks {lost:()=>void;restored:()=>void;failed:(error:unknown)=>void}
 export interface DebugLayer {update(snapshot:GameSnapshot):void;dispose():void}
 
 export class GameRenderer {
   readonly scene=new Scene();
+  private readonly warnings=new WarningMarkers(this.scene);
   private readonly engine:WebGLRenderer;
   private readonly contextRecovery:WEBGL_lose_context|null;
   private readonly assets=new AssetLibrary();
@@ -71,7 +73,7 @@ export class GameRenderer {
     this.pipeline=new PostProcessingPipeline({renderer:this.engine,scene:this.scene,camera:this.camera.camera,size:{width:container.clientWidth,height:container.clientHeight},quality:'high'});
     this.pipeline.attachVolumetricSources({flashlight:this.lighting.flashlight,muzzle:this.lighting.muzzleLight,explosion:this.lighting.explosionLight});
     this.scene.add(this.corpses.group,this.debris.group);
-    this.setPreferences({quality:'high',screenShake:true});
+    this.setPreferences({quality:'high',screenShake:true,showWarnings:false});
     this.engine.domElement.addEventListener('webglcontextlost',this.loseContext,{signal:this.lifecycle.signal});
     this.engine.domElement.addEventListener('webglcontextrestored',this.restoreContext,{signal:this.lifecycle.signal});
   }
@@ -107,7 +109,7 @@ export class GameRenderer {
     this.contactShadows?.update({player:this.playerPose,snapshot,isVisible:this.isPointVisible});
     this.consumeEvents(events,snapshot);this.player.applyRecoil(this.feedback.recoil);this.animateCamera();
     this.world.updateVisibility(this.isPointVisible);
-    this.objects.update(snapshot,this.isPointVisible);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});
+    this.objects.update(snapshot,this.isPointVisible);this.effects.update(snapshot,{dt:timing.worldDelta,events,alpha:timing.alpha});this.warnings.update(snapshot,this.isPointVisible);
     this.debris.update(timing.worldDelta);this.updateLight(snapshot,timing.playerDelta);this.world.updateGate(snapshot.gatePhase);
     this.impacts.update(this.camera.camera,{dt:timing.playerDelta,events});this.debug?.update(snapshot);
     if(!this.feedback.isHoldingFrame||timing.isPaused) this.pipeline.render({elapsed:this.elapsed});
@@ -157,12 +159,12 @@ export class GameRenderer {
     this.world!.setLightStage(snapshot.batteriesCollected);
     this.world!.lampLightmap.uniforms.time.value=this.elapsed;
   }
-  setPreferences(options:{quality:'low'|'high';screenShake:boolean}):void {
+  setPreferences(options:{quality:'low'|'high';screenShake:boolean;showWarnings:boolean}):void {
     this.feedback.isReducedMotion=!options.screenShake||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.pixelRatio=Math.min(options.quality==='low'?1:RENDER.maxPixelRatio,window.devicePixelRatio);
     this.engine.setPixelRatio(this.pixelRatio);
     this.engine.shadowMap.enabled=options.quality==='high';
-    this.pipeline.setQuality(options.quality);this.effects?.setPixelRatio(this.pixelRatio);this.resize();
+    this.pipeline.setQuality(options.quality);this.effects?.setPixelRatio(this.pixelRatio);this.warnings.setEnabled(options.showWarnings);this.resize();
   }
   aimFromScreen(clientX:number,clientY:number):Vec2 {return this.camera.aimFromScreen(clientX,clientY);}
   resize():void {
@@ -182,12 +184,12 @@ export class GameRenderer {
   }
   private resetRun():void {
     this.objects?.reset();
-    this.effects?.reset();this.actors.forEach(actor=>actor.dispose());this.actors.clear();this.corpses.reset();this.debris.reset();this.feedback.reset();this.impacts.reset();
+    this.effects?.reset();this.actors.forEach(actor=>actor.dispose());this.actors.clear();this.corpses.reset();this.debris.reset();this.feedback.reset();this.impacts.reset();this.warnings.reset();
   }
   dispose():void {
     if(this.isDisposed) return;
     this.isDisposed=true;this.lifecycle.abort();this.debug?.dispose();this.resetRun();
-    this.player?.dispose();this.objects?.dispose();this.world?.dispose();this.visibility?.dispose();this.contactShadows?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();
+    this.player?.dispose();this.objects?.dispose();this.world?.dispose();this.visibility?.dispose();this.contactShadows?.dispose();this.effects?.dispose();this.debris.dispose();this.corpses.dispose();this.impacts.dispose();this.warnings.dispose();
     this.pipeline.dispose();this.environment.dispose();this.assets.dispose();this.textures.dispose();this.lighting.dispose();this.engine.dispose();this.engine.domElement.remove();
   }
 }

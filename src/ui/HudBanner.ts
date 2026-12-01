@@ -1,6 +1,6 @@
 const BANNER = { life: 2.4, fade: 0.45 } as const;
 
-export type BannerTone = 'power' | 'level';
+export type BannerTone = 'power' | 'level' | 'boss';
 
 /** One transient mission banner for run-level beats that must also read over the upgrade modal. */
 export class HudBanner {

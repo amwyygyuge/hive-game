@@ -187,6 +187,7 @@ stateDiagram-v2
 | `src/domain/Director.ts` | 固定遭遇、区域刷怪、进度强化、精英与撤离围攻 |
 | `src/domain/Objectives.ts` | 两块探索电池、三个巢母守卫、双 Boss、假电池、安装与撤离 |
 | `src/domain/Progression.ts` | 经验、加权不重复三选一、层数限制、拾取、连杀与肾上腺素 |
+| `src/domain/RunStats.ts` / `BossPhases.ts` | 单局命中 / 伤害 / 最高连杀 / 死因统计；双 Boss 三阶段阈值与阶段横幅 |
 | `src/render/AssetLibrary.ts` | 出生区模型优先、其余后台预载、临近资源就绪屏障、可重试缓存、独立实例释放 |
 | `src/render/ActorView.ts` / `ArmAim.ts` | 玩家 / 敌人插值、统一枪口挂点、双臂握持 IK、后坐、攻击 / 断肢表现 |
 | `src/render/World.ts` / `SceneObjects.ts` | 地面 / 墙体、分区灯、补给 / 闸门、道具 / 电池 / 危险区域 |
@@ -196,11 +197,11 @@ stateDiagram-v2
 | `src/audio/MusicScore.ts` | 六个基础 stem 与暖垫 / Boss / 狂暴替代层，90 BPM 同步循环 |
 | `src/audio/Soundscape.ts` / `SpatialPlayer.ts` | 环境循环、方位心跳、距离衰减、墙 / 关闭门低通、声部上限 |
 | `src/audio/ActionRecipes.ts` / `SystemRecipes.ts` | 五枪 / 消音 / 换弹、所有怪物的合成拟音与系统反馈 |
-| `src/ui/GameHud.ts` | 中文 HUD、商店、三选一、暂停、结算、Boss 血量与可攻击窗口提示 |
+| `src/ui/GameHud.ts` | 中文 HUD、商店、三选一、暂停、结算统计、Boss 血量 / 阶段与可攻击窗口提示 |
 | `src/app/GameClock.ts` / `PerformanceMonitor.ts` | 玩家与世界时间、暂停插值边界、模拟 / 渲染 / 音频 CPU 耗时滚动统计 |
 | `src/domain/SpatialIndex.ts` / `NavigationService.ts` | 四米网格 broad phase、体型净空流场、12 项目标 LRU 缓存与动态门失效 |
 | `src/app/AssetManager.ts` | 并发单次加载、失败重试、取消、资源唯一释放 |
-| `src/app/Preferences.ts` / `src/ui/PreferencePanel.ts` | 音量、画质、震动、自定义按键及本地持久化 |
+| `src/app/Preferences.ts` / `src/ui/PreferencePanel.ts` | 音量、画质、震动、攻击预警可视化、自定义按键及本地持久化 |
 | `src/dev/DevelopmentTools.ts` / `DebugOverlay.ts` | 固定种子战斗场、输入录制回放、碰撞 / 枪口 / 路径 / 命中可视化、资源基线与图形故障注入 |
 
 ### 敌人行为定位
@@ -244,6 +245,9 @@ stateDiagram-v2
 - `PlayerView` 暴露 `reloadTotal` 与 `comboRemaining`；HUD 用它们画换弹进度条与连杀窗口倒计时，低弹药阈值为弹匣 25%。UI 不得按武器配置猜换弹总时长，否则换弹强化后会显示错误的进度。
 - 电网阶段由 `PowerGrid.ts` 单点定义；`Objectives.collect()` 在 1 / 3 / 5 块时发 `power` 事件，HUD 横幅、光照一次性闪烁和断电音效都消费同一事件。UI 不得另写一套断电阈值。
 - `levelUp` / `xp` 事件分别驱动升级横幅和世界浮字，XP 位置来自击杀点；`propHit` 由 `Environment` 发出，渲染火花与金属撞击声，防火门提示附耐久百分比；`parasite` 每 0.5 秒发一次吸血 tick 并触发低强度红闪，冲刺甩脱时给出明确消息。
+- `RunStats` 是结算统计的唯一来源：`shotsFired` 每扣一发计一次，`shotsHit` 按唯一 `shotId` 去重（霰弹多弹丸 / 火箭多目标不会把命中率推过 100%），伤害记减伤后的实际值；`lastCause` 取最后一次有效伤害来源，结算面板不自行推导。
+- Boss 阶段由 `BossPhases.ts` 单点定义；`Damage.hit` 只在存活敌人跨过 2/3、1/3 阈值时发 `bossPhase`，HUD 横幅、Boss 状态行与 `alert.*` 音频消费同一事件。
+- 攻击预警线由 `WarningMarkers` 每帧读取敌人预警状态（冲锋、扑咬、鳗突刺、自爆膨胀、沙虫出土），仅当目标可见且用户开启“攻击预警可视化”时绘制；默认关闭以保留恐惧感。
 
 ## 10. 正式音频替换示例
 

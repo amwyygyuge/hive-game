@@ -1,6 +1,7 @@
 import type { AudioLevels, GameAction, GameEvent, GameSnapshot, InteractionKind, PlayerView, UpgradeId, WeaponId } from '../contracts';
 import { RULES, SHOP_ITEMS, UPGRADES, WEAPONS } from '../domain/config';
 import { powerStage } from '../domain/PowerGrid';
+import { BOSS_PHASE_EVENTS, bossPhase, bossPhaseBanner, isBossKind } from '../domain/BossPhases';
 import { TacticalMap } from './TacticalMap';
 import { DamageIndicator } from './DamageIndicator';
 import { HudBanner } from './HudBanner';
@@ -11,6 +12,7 @@ const HUD_INTERVAL = 0.1;
 const NO_EVENTS: readonly GameEvent[] = [];
 const ADRENALINE_MAX = RULES.adrenalineKills;
 const PARASITE_HINT = '寄生中！按空格冲刺甩掉寄生虫';
+const BOSS_HUD_RANGE = 34;
 const GATE_HINTS = { locked: '[E] 安装六块电池，开启大门', opening: '守住大门 · 开门倒计时中', open: '大门已开 · 向南穿过出口' } as const;
 type HintResolver = (snapshot: GameSnapshot) => string;
 const INTERACTION_HINTS: Record<InteractionKind, HintResolver> = {
@@ -130,6 +132,9 @@ export class GameHud {
         }
         case 'levelUp':
           this.banner.show(`适应等级提升 · LV ${event.value ?? 1}`, '选择一项强化', 'level');
+          break;
+        case 'bossPhase':
+          this.banner.show(bossPhaseBanner(event.kind ?? 'worm', event.value ?? 1), '保留火力 · 阶段转换', 'boss');
           break;
         default:
           break;
@@ -270,12 +275,13 @@ export class GameHud {
   }
 
   private updateBoss(snapshot:GameSnapshot):void {
-    const boss=snapshot.enemies.find(enemy=>!enemy.isDead&&(enemy.kind==='worm'||enemy.kind==='slug')&&Math.hypot(enemy.x-snapshot.player.x,enemy.z-snapshot.player.z)<20);
+    const boss=snapshot.enemies.find(enemy=>!enemy.isDead&&isBossKind(enemy.kind)&&Math.hypot(enemy.x-snapshot.player.x,enemy.z-snapshot.player.z)<BOSS_HUD_RANGE);
     this.elements.boss.hidden=!boss;
     if(!boss) return;
-    this.elements['boss-name'].textContent=boss.kind==='worm'?'钻地沙虫':'豹纹巨蛞蝓';
+    this.elements['boss-name'].textContent=BOSS_PHASE_EVENTS[boss.kind]??'首领';
     const states:Record<string,string>={underground:'潜伏 · 等待震动预警',warning:'地面隆起 · 立即离开标记',exposed:'出土窗口 · 现在开火'};
-    this.elements['boss-state'].textContent=boss.kind==='worm'?(states[boss.state]??'锁定目标'):'黏液减速 · 不受硬直影响';
+    const stateText=boss.kind==='worm'?(states[boss.state]??'锁定目标'):'黏液减速 · 不受硬直影响';
+    this.elements['boss-state'].textContent=`阶段 ${bossPhase(boss.hp,boss.maxHp)}/3 · ${stateText}`;
     this.elements['boss-bar'].style.width=percent(boss.hp,boss.maxHp);
   }
 

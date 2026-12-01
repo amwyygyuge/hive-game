@@ -69,7 +69,6 @@ export class DistrictSurface {
       macro: options.textures.floorMacro,
       detail: {
         normalMap: options.textures.asphaltDetail.normalMap,
-        roughnessMap: options.textures.asphaltDetail.roughnessMap,
         albedoMap: options.textures.asphaltDetail.albedoMap,
         repeat: Math.max(options.width, options.depth) / ZONE_DETAIL_TILE,
         normalStrength: options.textures.asphaltDetail.normalStrength,
@@ -100,7 +99,7 @@ export class DistrictSurface {
       const detailScale = profile?.detailScale ?? 1;
       const detailTileMeters = profile?.detailTileMeters ?? ZONE_DETAIL_TILE;
       const material = new MeshStandardMaterial({
-        map: surface.map, normalMap: surface.normalMap, roughnessMap: surface.roughnessMap,
+        map: surface.map, normalMap: surface.normalMap,
         alphaMap: surface.alphaMap, transparent: true, depthWrite: false,
         metalness: surface.metalness * (profile?.metalnessScale ?? 1),
         roughness: profile?.roughnessScale ?? 1, color: profile?.tint ?? DEFAULT_FLOOR_TINT,
@@ -113,9 +112,9 @@ export class DistrictSurface {
         visibility: options.visibility,
         macro: options.textures.floorMacro,
         wetness: profile?.wetnessScale ?? 1,
+        packedRoughness: true,
         detail: {
           normalMap: surface.detailNormalMap,
-          roughnessMap: surface.detailRoughnessMap,
           albedoMap: surface.detailAlbedoMap,
           repeat: (zone.radius * 2) / detailTileMeters,
           normalStrength: surface.detailNormalStrength * detailScale,

@@ -41,10 +41,11 @@ export interface SurfaceMaps {
   readonly roughnessMap: CanvasTexture;
 }
 
-export interface ZoneSurface extends SurfaceMaps {
+export interface ZoneSurface {
+  readonly map: CanvasTexture;
+  readonly normalMap: CanvasTexture;
   readonly alphaMap: CanvasTexture;
   readonly detailNormalMap: CanvasTexture;
-  readonly detailRoughnessMap: CanvasTexture;
   readonly detailAlbedoMap: CanvasTexture;
   readonly detailNormalStrength: number;
   readonly detailRoughnessStrength: number;
@@ -56,7 +57,6 @@ export interface ZoneSurface extends SurfaceMaps {
 
 export interface FloorDetailMaps {
   readonly normalMap: CanvasTexture;
-  readonly roughnessMap: CanvasTexture;
   readonly albedoMap: CanvasTexture;
   readonly normalStrength: number;
   readonly roughnessStrength: number;
@@ -171,11 +171,11 @@ export class ProceduralTextures {
     this.contactShadow = this.makeContactShadow();
     for (const maps of [this.floor, this.wall]) this.textures.push(maps.map, maps.normalMap, maps.roughnessMap);
     for (const surface of Object.values(this.zoneFloor)) this.textures.push(
-      surface.map, surface.normalMap, surface.roughnessMap, surface.alphaMap,
-      surface.detailNormalMap, surface.detailRoughnessMap, surface.detailAlbedoMap,
+      surface.map, surface.normalMap, surface.alphaMap,
+      surface.detailNormalMap, surface.detailAlbedoMap,
     );
     this.textures.push(
-      this.asphaltDetail.normalMap, this.asphaltDetail.roughnessMap, this.asphaltDetail.albedoMap,
+      this.asphaltDetail.normalMap, this.asphaltDetail.albedoMap,
       this.blood, this.scorch, this.oil, this.particle, this.flashlightCookie, this.environment, this.floorMacro, this.contactShadow,
     );
     for (const texture of this.textures) texture.anisotropy = this.options.anisotropy;
@@ -216,11 +216,9 @@ export class ProceduralTextures {
   }
 
   private makeZoneSurface(paint: ZonePaint, profile: SurfaceProfile, metalness: number, detail: FloorDetailMaps): ZoneSurface {
-    const { normalMap, roughnessMap } = this.deriveSurface(paint.height, profile);
-    for (const map of [normalMap, roughnessMap]) {
-      map.wrapS = ClampToEdgeWrapping;
-      map.wrapT = ClampToEdgeWrapping;
-    }
+    const { normalMap } = this.deriveSurface(paint.height, profile);
+    normalMap.wrapS = ClampToEdgeWrapping;
+    normalMap.wrapT = ClampToEdgeWrapping;
     const albedoContext = paint.albedo.getContext('2d');
     if (!albedoContext) throw new Error('无法写入程序化地面反照率');
     albedoContext.globalCompositeOperation = 'destination-in';
@@ -229,10 +227,8 @@ export class ProceduralTextures {
     return {
       map: this.colorTexture(paint.albedo, 'clamp'),
       normalMap,
-      roughnessMap,
       alphaMap: this.makeZoneAlpha(paint.albedo.width),
       detailNormalMap: detail.normalMap,
-      detailRoughnessMap: detail.roughnessMap,
       detailAlbedoMap: detail.albedoMap,
       detailNormalStrength: detail.normalStrength,
       detailRoughnessStrength: detail.roughnessStrength,
@@ -246,10 +242,9 @@ export class ProceduralTextures {
   private makeDetailMaps(material: GroundMaterial | 'asphalt'): FloorDetailMaps {
     const profile = DETAIL_PROFILES[material];
     const height = this.paintDetailHeight(material);
-    const { normalMap, roughnessMap } = this.deriveSurface(height, profile.surface);
+    const { normalMap } = this.deriveSurface(height, profile.surface, true);
     return {
       normalMap,
-      roughnessMap,
       albedoMap: this.dataTexture(height),
       normalStrength: profile.normalStrength,
       roughnessStrength: profile.roughnessStrength,
@@ -317,7 +312,7 @@ export class ProceduralTextures {
   }
 
   /** One luminance pass feeds both maps: slopes become the normal map, brightness becomes roughness variation. */
-  private deriveSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile = SURFACE_PROFILES.default): { normalMap: CanvasTexture; roughnessMap: CanvasTexture } {
+  private deriveSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile = SURFACE_PROFILES.default, packDetail = false): { normalMap: CanvasTexture; roughnessMap: CanvasTexture } {
     const size = albedo.width;
     const surfaceContext = albedo.getContext('2d');
     const sourceImage = surfaceContext?.getImageData(0, 0, size, size);
@@ -343,8 +338,8 @@ export class ProceduralTextures {
         normalImage.data[index] = (-dx / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 1] = (dy / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 2] = (1 / length * 0.5 + 0.5) * 255;
-        normalImage.data[index + 3] = 255;
         const value = Math.min(1, Math.max(profile.minRoughness, profile.roughnessBase - center * profile.roughnessContrast)) * 255;
+        normalImage.data[index + 3] = value;
         roughnessImage.data[index] = value;
         roughnessImage.data[index + 1] = value;
         roughnessImage.data[index + 2] = value;
@@ -354,6 +349,11 @@ export class ProceduralTextures {
         const cavity = Math.max(0, neighborAverage - center);
         const ao = Math.min(1, Math.max(profile.aoFloor, 1 - cavity * profile.aoStrength));
         source[index + 3] = Math.round(ao * 255);
+      }
+    }
+    if (packDetail) {
+      for (const index of Array.from({ length: size * size }, (_, value) => value)) {
+        source[index * 4 + 1] = roughnessImage.data[index * 4];
       }
     }
     surfaceContext.putImageData(sourceImage, 0, 0);

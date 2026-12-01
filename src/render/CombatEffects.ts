@@ -1,14 +1,60 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, type Material, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Points, PointsMaterial, Quaternion, Scene, Vector3, BoxGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, type Material, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Points, PointsMaterial, Quaternion, Scene, type Texture, Vector3, BoxGeometry } from 'three';
 import type { GameEvent, GameSnapshot } from '../contracts';
 import { BLOOD_GREEN, RENDER } from './config';
 import type { ProceduralTextures } from './ProceduralTextures';
 import { applyVisibilityFade, type LampLightmapUniforms, type VisibilityUniforms } from './MaterialEffects';
 
-const FX={particles:320,stains:800,shots:512,gravity:5,ground:0.045,particleLife:0.5} as const;
+const FX={particles:320,stains:800,scorches:64,oils:64,shots:512,gravity:5,ground:0.045,particleLife:0.5} as const;
 const STAIN_ROUGHNESS=0.32;
+const OIL_ROUGHNESS=0.24;
+const SCORCH_ROUGHNESS=0.9;
 const ARMOR_SPARK=0xd8c9a6;
 const TRACER_OVERDRIVE=2.2;
+const SCORCH_TINT=0x8a7a68;
+const OIL_TINT=0x9a845e;
 interface Particle {life:number;vx:number;vy:number;vz:number}
+
+/** One instanced floor-decal batch; blood, soot and oil share the same matrix/visibility lifecycle. */
+class GroundDecalPool {
+  private readonly mesh: InstancedMesh;
+  private readonly matrix=new Matrix4();
+  private readonly position=new Vector3();
+  private readonly rotation=new Quaternion();
+  private readonly scale=new Vector3();
+  private readonly color=new Color();
+  private readonly upAxis=new Vector3(1,0,0);
+  private cursor=0;
+
+  constructor(scene:Scene,texture:Texture,capacity:number,options:{opacity:number;roughness:number;mask:{visibility:VisibilityUniforms;mask:LampLightmapUniforms}}) {
+    const material=new MeshStandardMaterial({
+      map:texture,transparent:true,opacity:options.opacity,depthWrite:false,roughness:options.roughness,
+      metalness:0.05,side:DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+    });
+    applyVisibilityFade(material,{...options.mask,channel:'alpha'});
+    this.mesh=new InstancedMesh(new PlaneGeometry(1,1),material,capacity);
+    this.mesh.count=0;this.mesh.frustumCulled=false;
+    this.rotation.setFromAxisAngle(this.upAxis,-Math.PI/2);
+    scene.add(this.mesh);
+  }
+
+  add(x:number,z:number,size:number,color:number):void {
+    const slot=this.cursor++%this.mesh.instanceMatrix.count;
+    this.position.set(x,FX.ground+slot*0.00001,z);
+    this.scale.set(size,size,1);
+    this.matrix.compose(this.position,this.rotation,this.scale);
+    this.mesh.setMatrixAt(slot,this.matrix);
+    this.mesh.setColorAt(slot,this.color.setHex(color));
+    this.mesh.count=Math.min(this.mesh.instanceMatrix.count,this.cursor);
+    this.mesh.instanceMatrix.needsUpdate=true;
+    if(this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate=true;
+  }
+
+  reset():void {this.cursor=0;this.mesh.count=0;}
+
+  dispose():void {
+    this.mesh.removeFromParent();this.mesh.geometry.dispose();(this.mesh.material as Material).dispose();this.mesh.dispose();
+  }
+}
 
 export class CombatEffects {
   private readonly positions=new Float32Array(FX.particles*3);
@@ -16,14 +62,15 @@ export class CombatEffects {
   private readonly particles:Particle[]=Array.from({length:FX.particles},()=>({life:0,vx:0,vy:0,vz:0}));
   private readonly geometry=new BufferGeometry();
   private readonly points:Points;
-  private readonly stains:InstancedMesh;
+  private readonly blood:GroundDecalPool;
+  private readonly scorch:GroundDecalPool;
+  private readonly oil:GroundDecalPool;
   private readonly shots:InstancedMesh;
   private readonly matrix=new Matrix4();
   private readonly position=new Vector3();
   private readonly rotation=new Quaternion();
   private readonly scale=new Vector3();
   private particleCursor=0;
-  private stainCursor=0;
   private readonly upAxis=new Vector3(0,1,0);
   private readonly shotColor=new Color();
   private zones:GameSnapshot['world']['zones']=[];
@@ -35,15 +82,14 @@ export class CombatEffects {
     applyVisibilityFade(pointsMaterial,{...maskOptions,channel:'alpha'});
     this.points=new Points(this.geometry,pointsMaterial);
     this.points.frustumCulled=false;
-    const stainMaterial=new MeshStandardMaterial({map:textures.blood,transparent:true,opacity:0.85,depthWrite:false,roughness:STAIN_ROUGHNESS,metalness:0.05,side:DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
-    applyVisibilityFade(stainMaterial,{...maskOptions,channel:'alpha'});
-    this.stains=new InstancedMesh(new PlaneGeometry(1,1),stainMaterial,FX.stains);
-    this.stains.count=0;this.stains.frustumCulled=false;
+    this.blood=new GroundDecalPool(scene,textures.blood,FX.stains,{opacity:0.85,roughness:STAIN_ROUGHNESS,mask:maskOptions});
+    this.scorch=new GroundDecalPool(scene,textures.scorch,FX.scorches,{opacity:0.72,roughness:SCORCH_ROUGHNESS,mask:maskOptions});
+    this.oil=new GroundDecalPool(scene,textures.oil,FX.oils,{opacity:0.68,roughness:OIL_ROUGHNESS,mask:maskOptions});
     const shotMaterial=new MeshBasicMaterial({color:new Color(TRACER_OVERDRIVE,TRACER_OVERDRIVE,TRACER_OVERDRIVE)});
     applyVisibilityFade(shotMaterial,{...maskOptions,channel:'color'});
     this.shots=new InstancedMesh(new BoxGeometry(0.045,0.045,1),shotMaterial,FX.shots);
     this.shots.count=0;this.shots.frustumCulled=false;
-    scene.add(this.points,this.stains,this.shots);
+    scene.add(this.points,this.shots);
   }
 
   /** Point sprites are sized in drawing-buffer pixels, so keep them the same apparent size across pixel ratios. */
@@ -52,6 +98,10 @@ export class CombatEffects {
   seedScenery(snapshot:GameSnapshot):void {
     this.zones=snapshot.world.zones;
     this.paintScenery();
+    for(const prop of snapshot.props) {
+      if(prop.kind!=='barrel'&&prop.kind!=='electric') continue;
+      this.oil.add(prop.x,prop.z,prop.kind==='electric'?2.4:1.6,OIL_TINT);
+    }
   }
 
   private paintScenery():void {
@@ -76,9 +126,9 @@ export class CombatEffects {
       case 'kill':case 'execute':this.splat(event);this.burst(event,18);break;
       case 'sever':this.splat(event);this.burst(event,12);break;
       case 'hit':this.burst(event,event.hit?.isArmored?7:5,event.hit?.isArmored?ARMOR_SPARK:undefined);break;
-      case 'explosion':this.burst(event,36);break;
+      case 'explosion':this.burst(event,36);this.scorch.add(event.x,event.z,2.6,SCORCH_TINT);break;
       case 'shot':this.burst(event,2);break;
-      case 'propHit':this.burst(event,5);break;
+      case 'propHit':this.burst(event,5);if(event.propKind==='barrel') this.oil.add(event.x,event.z,1.5,OIL_TINT);break;
       default:break;
     }
   }
@@ -96,14 +146,8 @@ export class CombatEffects {
   }
 
   private splat(event:GameEvent):void {
-    const slot=this.stainCursor++%FX.stains;
-    this.position.set(event.x,FX.ground+slot*0.00001,event.z);
-    this.rotation.setFromAxisAngle(new Vector3(1,0,0),-Math.PI/2);
-    this.scale.set(1.4+slot%3*0.2,1.2+slot%2*0.3,1);
-    this.matrix.compose(this.position,this.rotation,this.scale);this.stains.setMatrixAt(slot,this.matrix);
-    this.stains.setColorAt(slot,new Color(event.kind&&BLOOD_GREEN.has(event.kind)?0x6c8b35:0xa6363e));
-    this.stains.count=Math.min(FX.stains,this.stainCursor);this.stains.instanceMatrix.needsUpdate=true;
-    if(this.stains.instanceColor) this.stains.instanceColor.needsUpdate=true;
+    const color=event.kind&&BLOOD_GREEN.has(event.kind)?0x6c8b35:0xa6363e;
+    this.blood.add(event.x,event.z,1.5,color);
   }
 
   private animateParticles(dt:number):void {
@@ -129,9 +173,9 @@ export class CombatEffects {
     if(this.shots.instanceColor) this.shots.instanceColor.needsUpdate=true;
   }
 
-  reset():void {this.stains.count=0;this.stainCursor=0;this.particles.forEach(p=>p.life=0);this.paintScenery();}
+  reset():void {this.blood.reset();this.scorch.reset();this.oil.reset();this.particles.forEach(p=>p.life=0);this.paintScenery();}
   dispose():void {
-    this.stains.dispose();this.shots.dispose();
-    for(const mesh of [this.stains,this.shots,this.points]) {mesh.removeFromParent();mesh.geometry.dispose();(mesh.material as Material).dispose();}
+    this.blood.dispose();this.scorch.dispose();this.oil.dispose();this.shots.dispose();
+    for(const mesh of [this.shots,this.points]) {mesh.removeFromParent();mesh.geometry.dispose();(mesh.material as Material).dispose();}
   }
 }

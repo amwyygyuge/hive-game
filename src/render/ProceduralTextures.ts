@@ -140,6 +140,8 @@ export class ProceduralTextures {
   readonly zoneFloor: Readonly<Record<GroundMaterial, ZoneSurface>>;
   readonly asphaltDetail: FloorDetailMaps;
   readonly blood: CanvasTexture;
+  readonly scorch: CanvasTexture;
+  readonly oil: CanvasTexture;
   readonly particle: CanvasTexture;
   readonly flashlightCookie: CanvasTexture;
   readonly environment: CanvasTexture;
@@ -160,6 +162,8 @@ export class ProceduralTextures {
       rock: this.makeZoneSurface(this.paintRockFloor(), SURFACE_PROFILES.rock, ZONE_FLOOR_METALNESS.rock, rockDetail),
     };
     this.blood = this.makeBlood();
+    this.scorch = this.makeScorch();
+    this.oil = this.makeOil();
     this.particle = this.makeParticle();
     this.flashlightCookie = this.makeFlashlightCookie();
     this.environment = this.makeEnvironment();
@@ -172,7 +176,7 @@ export class ProceduralTextures {
     );
     this.textures.push(
       this.asphaltDetail.normalMap, this.asphaltDetail.roughnessMap, this.asphaltDetail.albedoMap,
-      this.blood, this.particle, this.flashlightCookie, this.environment, this.floorMacro, this.contactShadow,
+      this.blood, this.scorch, this.oil, this.particle, this.flashlightCookie, this.environment, this.floorMacro, this.contactShadow,
     );
     for (const texture of this.textures) texture.anisotropy = this.options.anisotropy;
   }
@@ -725,6 +729,62 @@ export class ProceduralTextures {
         radius, radius * 0.6, angle, 0, Math.PI * 2);
       context.fill();
     }
+    return this.colorTexture(canvas, 'clamp');
+  }
+
+  /** Soot ring with a hot core and irregular spokes; alpha keeps the edge broken instead of a stamped disc. */
+  private makeScorch(): CanvasTexture {
+    const { canvas, context } = this.canvas();
+    const center = TEXTURE_SIZE / 2;
+    for (const index of Array.from({ length: 54 }, (_, value) => value)) {
+      const angle = this.random() * Math.PI * 2 + index * 0.19;
+      const distance = Math.pow(this.random(), 1.4) * TEXTURE_SIZE * 0.38;
+      const radius = TEXTURE_SIZE * (0.02 + this.random() * 0.1);
+      const gradient = context.createRadialGradient(
+        center + Math.cos(angle) * distance, center + Math.sin(angle) * distance, 0,
+        center + Math.cos(angle) * distance, center + Math.sin(angle) * distance, radius,
+      );
+      gradient.addColorStop(0, `rgba(10,9,8,${0.35 + this.random() * 0.45})`);
+      gradient.addColorStop(0.7, `rgba(20,16,13,${0.12 + this.random() * 0.2})`);
+      gradient.addColorStop(1, 'rgba(20,16,13,0)');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+    }
+    for (const index of Array.from({ length: 18 }, (_, value) => value)) {
+      const angle = (index / 18) * Math.PI * 2 + this.random() * 0.18;
+      context.strokeStyle = `rgba(8,7,6,${0.12 + this.random() * 0.16})`;
+      context.lineWidth = 2 + this.random() * 5;
+      context.beginPath();
+      context.moveTo(center + Math.cos(angle) * TEXTURE_SIZE * 0.12, center + Math.sin(angle) * TEXTURE_SIZE * 0.12);
+      context.lineTo(center + Math.cos(angle) * TEXTURE_SIZE * (0.26 + this.random() * 0.16), center + Math.sin(angle) * TEXTURE_SIZE * (0.26 + this.random() * 0.16));
+      context.stroke();
+    }
+    return this.colorTexture(canvas, 'clamp');
+  }
+
+  /** Dark oil pool with a wet highlight; the material instance colour tints it per surface. */
+  private makeOil(): CanvasTexture {
+    const { canvas, context } = this.canvas();
+    const center = TEXTURE_SIZE / 2;
+    for (const index of Array.from({ length: 34 }, (_, value) => value)) {
+      const angle = this.random() * Math.PI * 2 + index * 0.17;
+      const distance = Math.pow(this.random(), 1.7) * TEXTURE_SIZE * 0.3;
+      const radius = TEXTURE_SIZE * (0.035 + this.random() * 0.13);
+      const gradient = context.createRadialGradient(
+        center + Math.cos(angle) * distance, center + Math.sin(angle) * distance, 0,
+        center + Math.cos(angle) * distance, center + Math.sin(angle) * distance, radius,
+      );
+      gradient.addColorStop(0, `rgba(18,14,9,${0.55 + this.random() * 0.35})`);
+      gradient.addColorStop(0.75, 'rgba(28,22,14,0.28)');
+      gradient.addColorStop(1, 'rgba(28,22,14,0)');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+    }
+    context.strokeStyle = 'rgba(180,166,138,0.16)';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(center, center, TEXTURE_SIZE * 0.22, Math.PI * 0.15, Math.PI * 0.95);
+    context.stroke();
     return this.colorTexture(canvas, 'clamp');
   }
 

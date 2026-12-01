@@ -85,6 +85,7 @@ const FLOOR_MACRO_WET_DARKEN = '0.78';
 const FLOOR_MACRO_WET_ROUGHNESS = '0.38';
 const FLOOR_ZONE_AO_STRENGTH = '0.88';
 const FLOOR_WET_NORMAL_FLATTEN = '0.72';
+const FLOOR_WET_RIPPLE_STRENGTH = '0.055';
 const FLOOR_MAP_INJECT = `#include <map_fragment>
 vec4 floorMacroSample = texture2D(macroMap, vLampUv);
 float floorWet = clamp(floorMacroSample.g * floorWetness, 0.0, 1.0);
@@ -122,6 +123,8 @@ diffuseColor.rgb *= mix(1.0, detailAlbedoSample.a, detailAOStrength);`;
 
 const FLOOR_DETAIL_NORMAL = `vec3 detailNormal = texture2D(detailNormalMap, vMapUv * detailRepeat).xyz * 2.0 - 1.0;
 detailNormal.xy *= detailNormalStrength;
+float floorRipple = sin(vMapUv.x * 96.0 + lampTime * 2.0) * sin(vMapUv.y * 88.0 - lampTime * 1.6);
+detailNormal.xy += vec2(floorRipple) * floorWet * ${FLOOR_WET_RIPPLE_STRENGTH};
 normal = normalize(normal + tbn * vec3(detailNormal.xy, 0.0));`;
 
 const FLOOR_DETAIL_ROUGHNESS = `float detailRoughness = texture2D(detailRoughnessMap, vMapUv * detailRepeat).g;

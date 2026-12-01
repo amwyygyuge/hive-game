@@ -49,6 +49,7 @@ export interface ZoneSurface extends SurfaceMaps {
   readonly detailNormalStrength: number;
   readonly detailRoughnessStrength: number;
   readonly detailAlbedoStrength: number;
+  readonly detailAOStrength: number;
   readonly metalness: number;
   readonly normalScale: number;
 }
@@ -60,6 +61,7 @@ interface ZoneDetailMaps {
   readonly normalStrength: number;
   readonly roughnessStrength: number;
   readonly albedoStrength: number;
+  readonly aoStrength: number;
 }
 
 interface SurfaceProfile {
@@ -67,16 +69,19 @@ interface SurfaceProfile {
   readonly roughnessBase: number;
   readonly roughnessContrast: number;
   readonly minRoughness: number;
+  readonly aoStrength: number;
+  readonly aoFloor: number;
 }
 
 const SURFACE_PROFILES = {
   default: {
     normalStrength: NORMAL_STRENGTH, roughnessBase: ROUGHNESS_BASE,
     roughnessContrast: ROUGHNESS_CONTRAST, minRoughness: MIN_ROUGHNESS,
+    aoStrength: 1.8, aoFloor: 0.65,
   },
-  biomass: { normalStrength: 2.2, roughnessBase: 0.54, roughnessContrast: 0.38, minRoughness: 0.22 },
-  metal: { normalStrength: 3.2, roughnessBase: 0.48, roughnessContrast: 0.38, minRoughness: 0.16 },
-  rock: { normalStrength: 3.6, roughnessBase: 0.9, roughnessContrast: 0.16, minRoughness: 0.65 },
+  biomass: { normalStrength: 2.2, roughnessBase: 0.54, roughnessContrast: 0.38, minRoughness: 0.22, aoStrength: 3.2, aoFloor: 0.4 },
+  metal: { normalStrength: 3.2, roughnessBase: 0.48, roughnessContrast: 0.38, minRoughness: 0.16, aoStrength: 2.4, aoFloor: 0.52 },
+  rock: { normalStrength: 3.6, roughnessBase: 0.9, roughnessContrast: 0.16, minRoughness: 0.65, aoStrength: 3.6, aoFloor: 0.32 },
 } as const satisfies Record<'default' | GroundMaterial, SurfaceProfile>;
 
 interface DetailProfile {
@@ -84,23 +89,24 @@ interface DetailProfile {
   readonly normalStrength: number;
   readonly roughnessStrength: number;
   readonly albedoStrength: number;
+  readonly aoStrength: number;
   readonly octaves: readonly { readonly grid: number; readonly amplitude: number }[];
 }
 
 const DETAIL_PROFILES = {
   biomass: {
-    surface: { normalStrength: 1.8, roughnessBase: 0.55, roughnessContrast: 0.22, minRoughness: 0.32 },
-    normalStrength: 0.35, roughnessStrength: 0.18, albedoStrength: 0.2,
+    surface: { normalStrength: 1.8, roughnessBase: 0.55, roughnessContrast: 0.22, minRoughness: 0.32, aoStrength: 2.0, aoFloor: 0.6 },
+    normalStrength: 0.35, roughnessStrength: 0.18, albedoStrength: 0.2, aoStrength: 0.6,
     octaves: [{ grid: 8, amplitude: 0.3 }, { grid: 16, amplitude: 0.28 }, { grid: 32, amplitude: 0.24 }, { grid: 64, amplitude: 0.18 }],
   },
   metal: {
-    surface: { normalStrength: 2.2, roughnessBase: 0.46, roughnessContrast: 0.2, minRoughness: 0.18 },
-    normalStrength: 0.45, roughnessStrength: 0.24, albedoStrength: 0.16,
+    surface: { normalStrength: 2.2, roughnessBase: 0.46, roughnessContrast: 0.2, minRoughness: 0.18, aoStrength: 1.8, aoFloor: 0.62 },
+    normalStrength: 0.45, roughnessStrength: 0.24, albedoStrength: 0.16, aoStrength: 0.5,
     octaves: [{ grid: 16, amplitude: 0.28 }, { grid: 32, amplitude: 0.28 }, { grid: 64, amplitude: 0.24 }, { grid: 128, amplitude: 0.2 }],
   },
   rock: {
-    surface: { normalStrength: 2.6, roughnessBase: 0.9, roughnessContrast: 0.15, minRoughness: 0.66 },
-    normalStrength: 0.5, roughnessStrength: 0.28, albedoStrength: 0.22,
+    surface: { normalStrength: 2.6, roughnessBase: 0.9, roughnessContrast: 0.15, minRoughness: 0.66, aoStrength: 2.4, aoFloor: 0.5 },
+    normalStrength: 0.5, roughnessStrength: 0.28, albedoStrength: 0.22, aoStrength: 0.65,
     octaves: [{ grid: 16, amplitude: 0.28 }, { grid: 32, amplitude: 0.28 }, { grid: 64, amplitude: 0.24 }, { grid: 128, amplitude: 0.2 }],
   },
 } as const satisfies Record<GroundMaterial, DetailProfile>;
@@ -203,6 +209,7 @@ export class ProceduralTextures {
       detailNormalStrength: detail.normalStrength,
       detailRoughnessStrength: detail.roughnessStrength,
       detailAlbedoStrength: detail.albedoStrength,
+      detailAOStrength: detail.aoStrength,
       metalness,
       normalScale: 1,
     };
@@ -219,6 +226,7 @@ export class ProceduralTextures {
       normalStrength: profile.normalStrength,
       roughnessStrength: profile.roughnessStrength,
       albedoStrength: profile.albedoStrength,
+      aoStrength: profile.aoStrength,
     };
   }
 
@@ -283,8 +291,10 @@ export class ProceduralTextures {
   /** One luminance pass feeds both maps: slopes become the normal map, brightness becomes roughness variation. */
   private deriveSurface(albedo: HTMLCanvasElement, profile: SurfaceProfile = SURFACE_PROFILES.default): { normalMap: CanvasTexture; roughnessMap: CanvasTexture } {
     const size = albedo.width;
-    const source = albedo.getContext('2d')?.getImageData(0, 0, size, size).data;
-    if (!source) throw new Error('无法读取程序化纹理像素');
+    const surfaceContext = albedo.getContext('2d');
+    const sourceImage = surfaceContext?.getImageData(0, 0, size, size);
+    if (!surfaceContext || !sourceImage) throw new Error('无法读取程序化纹理像素');
+    const source = sourceImage.data;
     const normal = this.canvas(size, size);
     const roughness = this.canvas(size, size);
     const normalImage = normal.context.createImageData(size, size);
@@ -296,20 +306,29 @@ export class ProceduralTextures {
     for (const y of Array.from({ length: size }, (_, value) => value)) {
       for (const x of Array.from({ length: size }, (_, value) => value)) {
         const index = (y * size + x) * 4;
-        const dx = (luminance(x + 1, y) - luminance(x - 1, y)) * profile.normalStrength;
-        const dy = (luminance(x, y + 1) - luminance(x, y - 1)) * profile.normalStrength;
+        const left = luminance(x - 1, y), right = luminance(x + 1, y);
+        const up = luminance(x, y - 1), down = luminance(x, y + 1);
+        const center = luminance(x, y);
+        const dx = (right - left) * profile.normalStrength;
+        const dy = (down - up) * profile.normalStrength;
         const length = Math.hypot(dx, dy, 1);
         normalImage.data[index] = (-dx / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 1] = (dy / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 2] = (1 / length * 0.5 + 0.5) * 255;
         normalImage.data[index + 3] = 255;
-        const value = Math.min(1, Math.max(profile.minRoughness, profile.roughnessBase - luminance(x, y) * profile.roughnessContrast)) * 255;
+        const value = Math.min(1, Math.max(profile.minRoughness, profile.roughnessBase - center * profile.roughnessContrast)) * 255;
         roughnessImage.data[index] = value;
         roughnessImage.data[index + 1] = value;
         roughnessImage.data[index + 2] = value;
         roughnessImage.data[index + 3] = 255;
+        // Cavity: a pixel lower than its neighbours is a groove; reuse the four cardinal samples already read above.
+        const neighborAverage = (left + right + up + down) * 0.25;
+        const cavity = Math.max(0, neighborAverage - center);
+        const ao = Math.min(1, Math.max(profile.aoFloor, 1 - cavity * profile.aoStrength));
+        source[index + 3] = Math.round(ao * 255);
       }
     }
+    surfaceContext.putImageData(sourceImage, 0, 0);
     normal.context.putImageData(normalImage, 0, 0);
     roughness.context.putImageData(roughnessImage, 0, 0);
     return { normalMap: this.dataTexture(normal.canvas), roughnessMap: this.dataTexture(roughness.canvas) };

@@ -10,6 +10,17 @@ export interface LandmarkTheme {
 
 export type GroundMaterial = 'biomass' | 'metal' | 'rock';
 
+/** Per-zone floor response; generic zones fall back to the material's shared profile in DistrictSurface. */
+export interface ZoneFloorProfile {
+  readonly tint: number;
+  readonly detailTileMeters: number;
+  readonly detailScale: number;
+  readonly roughnessScale: number;
+  readonly metalnessScale: number;
+  readonly envMapIntensity: number;
+  readonly wetnessScale: number;
+}
+
 /** Authored visual identity for a district zone; the sample set covers west hive, east reactor and north mine. */
 export interface ZoneTheme {
   readonly id: number;
@@ -18,6 +29,7 @@ export interface ZoneTheme {
   readonly groundMaterial: GroundMaterial;
   readonly lampColor: number;
   readonly buildingTint: number;
+  readonly floorProfile: ZoneFloorProfile;
   readonly landmark: LandmarkTheme;
 }
 
@@ -29,6 +41,10 @@ export const ZONE_THEMES: Readonly<Record<number, ZoneTheme>> = {
     groundMaterial: 'biomass',
     lampColor: 0xd8e6d0,
     buildingTint: 0xd0f4d8,
+    floorProfile: {
+      tint: 0xdff0d8, detailTileMeters: 4.5, detailScale: 1.3, roughnessScale: 1.02,
+      metalnessScale: 1, envMapIntensity: 0.9, wetnessScale: 1.15,
+    },
     landmark: { x: -36, z: -20, height: 7.07, color: 0x54ff8a, label: '巢母丘' },
   },
   3: {
@@ -38,6 +54,10 @@ export const ZONE_THEMES: Readonly<Record<number, ZoneTheme>> = {
     groundMaterial: 'metal',
     lampColor: 0xffe6cc,
     buildingTint: 0xf6e0c6,
+    floorProfile: {
+      tint: 0xffe4cf, detailTileMeters: 8, detailScale: 1.7, roughnessScale: 0.88,
+      metalnessScale: 1.3, envMapIntensity: 1.3, wetnessScale: 0.95,
+    },
     landmark: { x: 34, z: -6, height: 9.35, color: 0xff8440, label: '冷却塔' },
   },
   11: {
@@ -47,6 +67,10 @@ export const ZONE_THEMES: Readonly<Record<number, ZoneTheme>> = {
     groundMaterial: 'rock',
     lampColor: 0xffd8cc,
     buildingTint: 0xf8d0c4,
+    floorProfile: {
+      tint: 0xd8d6d2, detailTileMeters: 5.2, detailScale: 1.2, roughnessScale: 1.04,
+      metalnessScale: 1, envMapIntensity: 0.8, wetnessScale: 0.65,
+    },
     landmark: { x: -14, z: -70, height: 14.65, color: 0xff5a3c, label: '井架' },
   },
 };

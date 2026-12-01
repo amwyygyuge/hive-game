@@ -74,6 +74,7 @@ uniform vec2 lampMapSize;`;
 const LAMP_FRAGMENT_INJECT = `#include <common>
 varying vec2 vLampUv;
 uniform sampler2D macroMap;
+uniform float floorWetness;
 ${LAMP_GLSL_COMMON}
 ${VISIBILITY_GLSL}`;
 // Display-space albedo and roughness response to the map-wide grime/wetness channels. Wet patches catch the flashlight
@@ -82,11 +83,17 @@ const FLOOR_MACRO_ALBEDO_MIN = '0.66';
 const FLOOR_MACRO_ALBEDO_MAX = '1.06';
 const FLOOR_MACRO_WET_DARKEN = '0.78';
 const FLOOR_MACRO_WET_ROUGHNESS = '0.38';
+const FLOOR_ZONE_AO_STRENGTH = '0.88';
+const FLOOR_WET_NORMAL_FLATTEN = '0.72';
 const FLOOR_MAP_INJECT = `#include <map_fragment>
 vec4 floorMacroSample = texture2D(macroMap, vLampUv);
-diffuseColor.rgb *= mix(${FLOOR_MACRO_ALBEDO_MIN}, ${FLOOR_MACRO_ALBEDO_MAX}, floorMacroSample.r) * mix(1.0, ${FLOOR_MACRO_WET_DARKEN}, floorMacroSample.g);`;
+float floorWet = clamp(floorMacroSample.g * floorWetness, 0.0, 1.0);
+float floorZoneAo = diffuseColor.a;
+diffuseColor.a = 1.0;
+diffuseColor.rgb *= mix(1.0, floorZoneAo, ${FLOOR_ZONE_AO_STRENGTH});
+diffuseColor.rgb *= mix(${FLOOR_MACRO_ALBEDO_MIN}, ${FLOOR_MACRO_ALBEDO_MAX}, floorMacroSample.r) * mix(1.0, ${FLOOR_MACRO_WET_DARKEN}, floorWet);`;
 const FLOOR_ROUGHNESS_INJECT = `#include <roughnessmap_fragment>
-roughnessFactor *= mix(1.0, ${FLOOR_MACRO_WET_ROUGHNESS}, floorMacroSample.g);`;
+roughnessFactor *= mix(1.0, ${FLOOR_MACRO_WET_ROUGHNESS}, floorWet);`;
 
 export interface FloorDetailOptions {
   readonly normalMap: Texture;
@@ -96,6 +103,7 @@ export interface FloorDetailOptions {
   readonly normalStrength: number;
   readonly roughnessStrength: number;
   readonly albedoStrength: number;
+  readonly aoStrength: number;
 }
 
 const FLOOR_DETAIL_COMMON = `uniform sampler2D detailNormalMap;
@@ -104,10 +112,13 @@ uniform sampler2D detailAlbedoMap;
 uniform float detailRepeat;
 uniform float detailNormalStrength;
 uniform float detailRoughnessStrength;
-uniform float detailAlbedoStrength;`;
+uniform float detailAlbedoStrength;
+uniform float detailAOStrength;`;
 
-const FLOOR_DETAIL_ALBEDO = `float detailAlbedo = texture2D(detailAlbedoMap, vMapUv * detailRepeat).r;
-diffuseColor.rgb *= mix(1.0 - detailAlbedoStrength, 1.0 + detailAlbedoStrength, detailAlbedo);`;
+const FLOOR_DETAIL_ALBEDO = `vec4 detailAlbedoSample = texture2D(detailAlbedoMap, vMapUv * detailRepeat);
+float detailAlbedo = detailAlbedoSample.r;
+diffuseColor.rgb *= mix(1.0 - detailAlbedoStrength, 1.0 + detailAlbedoStrength, detailAlbedo);
+diffuseColor.rgb *= mix(1.0, detailAlbedoSample.a, detailAOStrength);`;
 
 const FLOOR_DETAIL_NORMAL = `vec3 detailNormal = texture2D(detailNormalMap, vMapUv * detailRepeat).xyz * 2.0 - 1.0;
 detailNormal.xy *= detailNormalStrength;
@@ -199,11 +210,14 @@ export function applyFacadeLampLightmap(material: MeshStandardMaterial, options:
 }
 
 /** Adds the baked lamp pools to a floor material; optional detail maps add tiled micro-normal and roughness. */
-export function applyFloorLampLightmap(material: MeshStandardMaterial, options: { lamp: LampLightmapUniforms; visibility: VisibilityUniforms; macro: Texture; detail?: FloorDetailOptions }): void {
+export function applyFloorLampLightmap(material: MeshStandardMaterial, options: { lamp: LampLightmapUniforms; visibility: VisibilityUniforms; macro: Texture; wetness?: number; detail?: FloorDetailOptions }): void {
   const { lamp, visibility, detail } = options;
   const fragmentCommon = detail ? `${LAMP_FRAGMENT_INJECT}\n${FLOOR_DETAIL_COMMON}` : LAMP_FRAGMENT_INJECT;
   const mapInject = detail ? `${FLOOR_MAP_INJECT}\n${FLOOR_DETAIL_ALBEDO}` : FLOOR_MAP_INJECT;
-  const normalInject = detail ? `#include <normal_fragment_maps>\n${FLOOR_DETAIL_NORMAL}` : '#include <normal_fragment_maps>';
+  const normalFlatten = `normal = normalize(mix(normal, floorBaseNormal, floorWet * ${FLOOR_WET_NORMAL_FLATTEN}));`;
+  const normalInject = detail
+    ? `vec3 floorBaseNormal = normal;\n#include <normal_fragment_maps>\n${FLOOR_DETAIL_NORMAL}\n${normalFlatten}`
+    : `vec3 floorBaseNormal = normal;\n#include <normal_fragment_maps>\n${normalFlatten}`;
   const roughnessInject = detail ? `${FLOOR_ROUGHNESS_INJECT}\n${FLOOR_DETAIL_ROUGHNESS}` : FLOOR_ROUGHNESS_INJECT;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lampMap = lamp.map;
@@ -213,6 +227,7 @@ export function applyFloorLampLightmap(material: MeshStandardMaterial, options: 
     shader.uniforms.lampFlickerStrength = lamp.flicker;
     shader.uniforms.visibilityMap = visibility.map;
     shader.uniforms.macroMap = { value: options.macro };
+    shader.uniforms.floorWetness = { value: options.wetness ?? 1 };
     if (detail) {
       shader.uniforms.detailNormalMap = { value: detail.normalMap };
       shader.uniforms.detailRoughnessMap = { value: detail.roughnessMap };
@@ -221,6 +236,7 @@ export function applyFloorLampLightmap(material: MeshStandardMaterial, options: 
       shader.uniforms.detailNormalStrength = { value: detail.normalStrength };
       shader.uniforms.detailRoughnessStrength = { value: detail.roughnessStrength };
       shader.uniforms.detailAlbedoStrength = { value: detail.albedoStrength };
+      shader.uniforms.detailAOStrength = { value: detail.aoStrength };
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', LAMP_VERTEX_INJECT)

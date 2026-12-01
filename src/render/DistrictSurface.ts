@@ -16,7 +16,9 @@ const MOTTLES = 800;
 const ZONE_SEGMENTS = 64;
 const ZONE_FLOOR_LIFT = 0.015;
 const ZONE_DETAIL_TILE = 6;
-const SPECIAL_DETAIL_SCALE = 1.6;
+const DEFAULT_FLOOR_TINT = 0xffffff;
+const METAL_ENV_MAP_INTENSITY = 1.15;
+const DEFAULT_ENV_MAP_INTENSITY = 0.85;
 const PALETTE = {
   ground: '#3a4240', pavement: '#535b57', sidewalk: '#646c66', curb: '#2a2f30',
   asphalt: '#3e4446', dirt: '#54493c', marking: 'rgba(220,225,210,0.48)',
@@ -80,27 +82,32 @@ export class DistrictSurface {
       const groundMaterial = zoneGroundMaterial(zone.id);
       if (!groundMaterial) continue;
       const surface = options.textures.zoneFloor[groundMaterial];
+      const profile = ZONE_THEMES[zone.id]?.floorProfile;
+      const detailScale = profile?.detailScale ?? 1;
+      const detailTileMeters = profile?.detailTileMeters ?? ZONE_DETAIL_TILE;
       const material = new MeshStandardMaterial({
         map: surface.map, normalMap: surface.normalMap, roughnessMap: surface.roughnessMap,
         alphaMap: surface.alphaMap, transparent: true, depthWrite: false,
-        metalness: surface.metalness, roughness: 1, color: 0xffffff,
+        metalness: surface.metalness * (profile?.metalnessScale ?? 1),
+        roughness: profile?.roughnessScale ?? 1, color: profile?.tint ?? DEFAULT_FLOOR_TINT,
         normalScale: new Vector2(surface.normalScale, surface.normalScale),
       });
-      const isSpecial = Boolean(ZONE_THEMES[zone.id]);
-      const detailScale = isSpecial ? SPECIAL_DETAIL_SCALE : 1;
-      material.envMapIntensity = groundMaterial === 'metal' ? 1.15 : 0.85;
+      material.envMapIntensity = profile?.envMapIntensity
+        ?? (groundMaterial === 'metal' ? METAL_ENV_MAP_INTENSITY : DEFAULT_ENV_MAP_INTENSITY);
       applyFloorLampLightmap(material, {
         lamp: options.lamp,
         visibility: options.visibility,
         macro: options.textures.floorMacro,
+        wetness: profile?.wetnessScale ?? 1,
         detail: {
           normalMap: surface.detailNormalMap,
           roughnessMap: surface.detailRoughnessMap,
           albedoMap: surface.detailAlbedoMap,
-          repeat: (zone.radius * 2) / ZONE_DETAIL_TILE,
+          repeat: (zone.radius * 2) / detailTileMeters,
           normalStrength: surface.detailNormalStrength * detailScale,
           roughnessStrength: surface.detailRoughnessStrength * detailScale,
           albedoStrength: surface.detailAlbedoStrength * detailScale,
+          aoStrength: surface.detailAOStrength,
         },
       });
       const mesh = new Mesh(new CircleGeometry(zone.radius, ZONE_SEGMENTS), material);

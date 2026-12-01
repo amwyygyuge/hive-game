@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { BuildingView, StreetView, Vec2, ZoneView } from '../contracts';
 import { indices, Random } from '../domain/math';
-import { zoneGroundMaterial } from '../domain/ZoneThemes';
+import { ZONE_THEMES, zoneGroundMaterial } from '../domain/ZoneThemes';
 import { applyFloorLampLightmap, type LampLightmapUniforms, type VisibilityUniforms } from './MaterialEffects';
 import type { ProceduralTextures } from './ProceduralTextures';
 
@@ -15,6 +15,8 @@ const STAINS = 180;
 const MOTTLES = 800;
 const ZONE_SEGMENTS = 64;
 const ZONE_FLOOR_LIFT = 0.015;
+const ZONE_DETAIL_TILE = 6;
+const SPECIAL_DETAIL_SCALE = 1.6;
 const PALETTE = {
   ground: '#3a4240', pavement: '#535b57', sidewalk: '#646c66', curb: '#2a2f30',
   asphalt: '#3e4446', dirt: '#54493c', marking: 'rgba(220,225,210,0.48)',
@@ -84,7 +86,23 @@ export class DistrictSurface {
         metalness: surface.metalness, roughness: 1, color: 0xffffff,
         normalScale: new Vector2(surface.normalScale, surface.normalScale),
       });
-      applyFloorLampLightmap(material, { lamp: options.lamp, visibility: options.visibility, macro: options.textures.floorMacro });
+      const isSpecial = Boolean(ZONE_THEMES[zone.id]);
+      const detailScale = isSpecial ? SPECIAL_DETAIL_SCALE : 1;
+      material.envMapIntensity = groundMaterial === 'metal' ? 1.15 : 0.85;
+      applyFloorLampLightmap(material, {
+        lamp: options.lamp,
+        visibility: options.visibility,
+        macro: options.textures.floorMacro,
+        detail: {
+          normalMap: surface.detailNormalMap,
+          roughnessMap: surface.detailRoughnessMap,
+          albedoMap: surface.detailAlbedoMap,
+          repeat: (zone.radius * 2) / ZONE_DETAIL_TILE,
+          normalStrength: surface.detailNormalStrength * detailScale,
+          roughnessStrength: surface.detailRoughnessStrength * detailScale,
+          albedoStrength: surface.detailAlbedoStrength * detailScale,
+        },
+      });
       const mesh = new Mesh(new CircleGeometry(zone.radius, ZONE_SEGMENTS), material);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(zone.x, ZONE_FLOOR_LIFT, zone.z);

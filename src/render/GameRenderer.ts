@@ -64,7 +64,7 @@ export class GameRenderer {
     this.contextRecovery=this.engine.getContext().getExtension('WEBGL_lose_context');
     this.engine.outputColorSpace=SRGBColorSpace;this.engine.toneMapping=ACESFilmicToneMapping;this.engine.toneMappingExposure=1.28;
     this.engine.shadowMap.type=PCFShadowMap;
-    this.textures=new ProceduralTextures({anisotropy:Math.min(8,this.engine.capabilities.getMaxAnisotropy())});
+    this.textures=new ProceduralTextures({anisotropy:Math.min(16,this.engine.capabilities.getMaxAnisotropy())});
     this.environment=new SceneEnvironment({renderer:this.engine,scene:this.scene,texture:this.textures.environment,intensity:RENDER.environmentIntensity});
     this.impacts=new ImpactOverlay(container);this.engine.domElement.setAttribute('aria-hidden','true');container.append(this.engine.domElement);
     this.scene.background=new Color(RENDER.background);this.camera=new CameraRig(container);

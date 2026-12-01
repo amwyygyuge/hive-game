@@ -3,13 +3,13 @@ import type { AudioLevels } from '../contracts';
 export const DEFAULT_BINDINGS={up:'KeyW',left:'KeyA',down:'KeyS',right:'KeyD',dash:'Space',reload:'KeyR',interact:'KeyE',execute:'KeyF',adrenaline:'KeyQ'} as const;
 export type BindingAction=keyof typeof DEFAULT_BINDINGS;
 export type KeyBindings=Record<BindingAction,string>;
-export interface UserPreferences {audio:AudioLevels;quality:'low'|'high';screenShake:boolean;showWarnings:boolean;keys:KeyBindings}
+export interface UserPreferences {audio:AudioLevels;quality:'low'|'high';screenShake:boolean;showWarnings:boolean;reducedMotion:boolean;keys:KeyBindings}
 const STORAGE_KEY='hive.preferences.v1';
 const DEFAULT_AUDIO:AudioLevels={music:0.5,effects:0.7,ambience:0.45,isMuted:false};
 const RESERVED=/^(Escape|Tab|Digit[1-5]|F[1-9][0-2]?)$/;
 
 export class Preferences {
-  readonly value:UserPreferences={audio:{...DEFAULT_AUDIO},quality:'high',screenShake:true,showWarnings:false,keys:{...DEFAULT_BINDINGS}};
+  readonly value:UserPreferences={audio:{...DEFAULT_AUDIO},quality:'high',screenShake:true,showWarnings:false,reducedMotion:false,keys:{...DEFAULT_BINDINGS}};
   error='';
   constructor(private readonly storage:Pick<Storage,'getItem'|'setItem'>|null) {this.load();}
 
@@ -31,7 +31,7 @@ export class Preferences {
       const raw:unknown=JSON.parse(this.storage?.getItem(STORAGE_KEY)??'null');
       if(!raw||typeof raw!=='object') return;
       const value=raw as Record<string,unknown>;
-      this.value.quality=value.quality==='low'?'low':'high';this.value.screenShake=value.screenShake!==false;this.value.showWarnings=value.showWarnings===true;
+      this.value.quality=value.quality==='low'?'low':'high';this.value.screenShake=value.screenShake!==false;this.value.showWarnings=value.showWarnings===true;this.value.reducedMotion=value.reducedMotion===true;
       this.loadAudio(value.audio);this.loadKeys(value.keys);
     } catch {this.error='保存的设置不可用，已使用默认值。';}
   }

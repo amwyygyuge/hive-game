@@ -72,7 +72,7 @@ export class GameRenderer {
     this.pipeline=new PostProcessingPipeline({renderer:this.engine,scene:this.scene,camera:this.camera.camera,size:{width:container.clientWidth,height:container.clientHeight},quality:'high'});
     this.pipeline.attachVolumetricSources({flashlight:this.lighting.flashlight,muzzle:this.lighting.muzzleLight,explosion:this.lighting.explosionLight});
     this.scene.add(this.corpses.group,this.debris.group);
-    this.setPreferences({quality:'high',screenShake:true,showWarnings:false});
+    this.setPreferences({quality:'high',screenShake:true,showWarnings:false,reducedMotion:false});
     this.engine.domElement.addEventListener('webglcontextlost',this.loseContext,{signal:this.lifecycle.signal});
     this.engine.domElement.addEventListener('webglcontextrestored',this.restoreContext,{signal:this.lifecycle.signal});
   }
@@ -159,8 +159,8 @@ export class GameRenderer {
     this.world!.updateFacade(this.playerPose,this.camera.camera.position,dt);
     this.world!.lampLightmap.uniforms.time.value=this.elapsed;
   }
-  setPreferences(options:{quality:'low'|'high';screenShake:boolean;showWarnings:boolean}):void {
-    this.feedback.isReducedMotion=!options.screenShake||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setPreferences(options:{quality:'low'|'high';screenShake:boolean;showWarnings:boolean;reducedMotion:boolean}):void {
+    this.feedback.isReducedMotion=options.reducedMotion||!options.screenShake||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.pixelRatio=Math.min(options.quality==='low'?1:RENDER.maxPixelRatio,window.devicePixelRatio);
     this.engine.setPixelRatio(this.pixelRatio);
     this.engine.shadowMap.enabled=options.quality==='high';

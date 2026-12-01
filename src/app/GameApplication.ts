@@ -81,7 +81,12 @@ export class GameApplication {
       replay:{isPlaying:this.recorder.isPlaying,steps:this.recorder.length}};
   }
 
-  private applyPreferences():void {this.renderer.setPreferences(this.preferences.value);this.input.setBindings(this.preferences.value.keys);this.hud.setBindings(this.preferences.value.keys);}
+  private applyPreferences():void {
+    const {quality,screenShake,showWarnings,reducedMotion}=this.preferences.value;
+    this.root.classList.toggle('reduced-motion',reducedMotion);
+    this.renderer.setPreferences({quality,screenShake,showWarnings,reducedMotion});
+    this.input.setBindings(this.preferences.value.keys);this.hud.setBindings(this.preferences.value.keys);
+  }
 
   private dispatch(action:GameAction):void {
     if(!this.isReady||this.isLoading||this.isContextLost) return;

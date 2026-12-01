@@ -228,6 +228,7 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
   .result-stats { grid-template-columns: repeat(2, 1fr); }
   .shop-panel { width: 92vw; max-height: calc(100dvh - 110px); }
 }
+#app.reduced-motion *, #app.reduced-motion *::before, #app.reduced-motion *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }

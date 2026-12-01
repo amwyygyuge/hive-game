@@ -1,9 +1,10 @@
-import type { GameSnapshot, RunStatsView, WeaponId } from '../contracts';
+import type { GameSnapshot, RunStatsView, WeaponId, WeaponSpec } from '../contracts';
 import { SHOP_ITEMS, WEAPONS } from '../domain/config';
 
 const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'pulse', 'rocket'];
 const SECONDS_PER_MINUTE = 60;
 const PERCENT = 100;
+function theoreticalDps(weapon:WeaponSpec):number {return weapon.damage*weapon.pellets*weapon.rate;}
 const EMPTY_STATS:RunStatsView={shotsFired:0,shotsHit:0,damageDealt:0,damageTaken:0,maxCombo:0,lastCause:'未知'};
 
 export function formatTime(seconds: number): string {
@@ -37,7 +38,7 @@ export function renderUpgrade(snapshot: GameSnapshot): string {
     <div class="upgrade-options">${snapshot.upgradeOptions.map((option, index) => `
       <button class="upgrade-card" data-action="upgrade" data-id="${option.id}">
         <span class="option-index">0${index + 1}</span><span class="eyebrow">${{ combat: '战斗适应', dark: '暗线生存', economy: '资源获取' }[option.line]}</span>
-        <strong>${option.name}</strong><p>${option.description}</p><small>${option.stacks} / ${option.maxStacks} 层 <span>选择 ↗</span></small>
+        <strong>${option.name}</strong><p>${option.description}</p><em class="upgrade-preview">${option.preview??''}</em><small>${option.stacks} / ${option.maxStacks} 层 <span>选择 ↗</span></small>
       </button>`).join('')}</div></section>`;
 }
 
@@ -51,9 +52,13 @@ export function renderShop(snapshot: GameSnapshot): string {
 
 function renderWeapon(snapshot: GameSnapshot, id: WeaponId): string {
   const weapon = WEAPONS[id];
+  const current = WEAPONS[snapshot.player.weapon];
   const isOwned = snapshot.player.ownedWeapons.includes(id);
+  const currentDps = Math.round(theoreticalDps(current));
+  const nextDps = Math.round(theoreticalDps(weapon));
   return `<button class="shop-item" data-action="${isOwned ? 'equip' : 'buy'}" data-id="${id}" data-price="${isOwned ? 0 : weapon.price}">
-    <span><strong>${weapon.name}</strong><small>${weapon.damage}${weapon.pellets > 1 ? ` × ${weapon.pellets}` : ''} 伤害 / ${weapon.magazine} 发弹匣</small></span>
+    <span><strong>${weapon.name}</strong><small>${weapon.damage}${weapon.pellets > 1 ? ` × ${weapon.pellets}` : ''} 伤害 · ${weapon.rate}/s · ${weapon.magazine} 发 · ${weapon.reload}s 换弹</small>
+    <small class="weapon-compare">对比 ${current.name}: DPS ${currentDps} → ${nextDps}</small></span>
     <b>${isOwned ? '装备 ↗' : `${weapon.price} G`}</b></button>`;
 }
 

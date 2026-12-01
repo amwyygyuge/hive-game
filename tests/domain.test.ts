@@ -5,6 +5,7 @@ import { Run } from '../src/domain/Run';
 import { RULES } from '../src/domain/config';
 import { Sight } from '../src/domain/Sight';
 import { PLAYER_ID } from '../src/domain/WeaponGeometry';
+import { upgradePreview } from '../src/domain/UpgradePreview';
 import type { GameEvent, InputFrame } from '../src/contracts';
 
 const STEP=1/60;
@@ -344,4 +345,11 @@ test('combo window expiry emits one break event with the lost count',()=>{
   assert.deepEqual(events.filter(event=>event.type==='comboBreak').map(event=>event.value),[5]);
   run.progression.step(RULES.comboWindow+0.1);
   assert.equal(events.filter(event=>event.type==='comboBreak').length,1);
+});
+
+test('upgrade previews expose current and next stat values',()=>{
+  const run=createRun();
+  assert.match(upgradePreview('health',run.player),/100 → 120/);
+  run.player.stacks.damage=1;
+  assert.match(upgradePreview('damage',run.player),/13\.2 → 14\.4/);
 });

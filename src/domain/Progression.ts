@@ -2,6 +2,7 @@ import type { PickupView, UpgradeId, Vec2 } from '../contracts';
 import { RULES, UPGRADES, WEAPONS } from './config';
 import { direction, distance, retain } from './math';
 import type { Run } from './Run';
+import { upgradePreview } from './UpgradePreview';
 const LINE_WEIGHTS={combat:0.6,dark:0.25,economy:0.15} as const;
 const COMBO_TIERS=[{kills:50,multiplier:3},{kills:25,multiplier:2},{kills:10,multiplier:1.5}] as const;
 const COMBO_BREAK_MIN=5;
@@ -40,7 +41,7 @@ export class Progression {
       choices.push(eligible.splice(Math.max(0,selected),1)[0]!);
     }
     if(choices.length===0) { this.run.player.pendingLevels=0;return; }
-    this.run.snapshot.upgradeOptions=choices.map(u=>({...u,stacks:this.run.player.stacks[u.id]}));
+    this.run.snapshot.upgradeOptions=choices.map(u=>({...u,stacks:this.run.player.stacks[u.id],preview:upgradePreview(u.id,this.run.player)}));
     this.run.snapshot.phase='upgrade';
   }
   choose(id:UpgradeId):void {

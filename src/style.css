@@ -147,6 +147,7 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .upgrade-card strong { display: block; font-size: 24px; font-weight: 500; margin-top: 12px; }
 .upgrade-card p { color: #9db0a3; font-size: 12px; line-height: 1.8; flex: 1; }
 .upgrade-card small { display: flex; justify-content: space-between; color: var(--green); font-size: 10px; margin-top: 16px; }
+.upgrade-preview { display: block; margin-top: 12px; color: #e4c18b; font: 11px/1.5 monospace; font-style: normal; }
 .text-button { border: 1px solid var(--line); color: #a8b8aa; background: none; padding: 11px 17px; font-size: 12px; }
 .button-row { display: flex; gap: 15px; margin-top: 28px; }
 .pause-panel { max-width: 600px; }
@@ -166,6 +167,7 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .shop-item strong { font-size: 14px; font-weight: 500; }
 .shop-item small { display: block; font-size: 10px; color: #95aa9c; margin-top: 5px; }
 .shop-item b { font: 13px monospace; color: #d1dbab; }
+.shop-item .weapon-compare { color: #c5b07d; }
 .has-error .load-status { color: #f1a697; }
 @media (max-height: 720px) {
   .intro-overlay { padding-top: 95px; padding-bottom: 25px; }

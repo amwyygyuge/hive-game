@@ -4,6 +4,7 @@ import { direction, distance, retain } from './math';
 import type { Run } from './Run';
 const LINE_WEIGHTS={combat:0.6,dark:0.25,economy:0.15} as const;
 const COMBO_TIERS=[{kills:50,multiplier:3},{kills:25,multiplier:2},{kills:10,multiplier:1.5}] as const;
+const COMBO_BREAK_MIN=5;
 export class Progression {
   constructor(private readonly run:Run) {}
   kill():void {
@@ -22,8 +23,11 @@ export class Progression {
     }
   }
   step(dt:number):void {
-    const p=this.run.player;p.comboRemaining=Math.max(0,p.comboRemaining-dt);
-    if(p.comboRemaining===0) { p.combo=0;p.multiplier=1; }
+    const p=this.run.player,broken=p.combo;p.comboRemaining=Math.max(0,p.comboRemaining-dt);
+    if(p.comboRemaining===0) {
+      if(broken>=COMBO_BREAK_MIN) this.run.emit({type:'comboBreak',x:p.x,z:p.z,value:broken});
+      p.combo=0;p.multiplier=1;
+    }
     if(this.run.snapshot.phase==='playing'&&p.pendingLevels>0) this.offer();
   }
   private offer():void {

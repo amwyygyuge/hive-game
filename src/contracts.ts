@@ -68,7 +68,7 @@ export type GameAction =
   | { type: 'upgrade'; id: UpgradeId }
   | { type: 'buy'; id: WeaponId | 'silencer' | 'ammo' | 'health' }
   | { type: 'equip'; id: WeaponId };
-export type GameEventType = 'shot' | 'hit' | 'kill' | 'hurt' | 'reload' | 'empty' | 'pickup' | 'battery' | 'gate' | 'win' | 'death' | 'upgrade' | 'purchase' | 'dash' | 'execute' | 'adrenaline' | 'explosion' | 'sever' | 'enemyCue' | 'enemyWarning' | 'enemyAttack' | 'step' | 'combo' | 'power' | 'levelUp' | 'xp' | 'propHit' | 'parasite' | 'bossPhase';
+export type GameEventType = 'shot' | 'hit' | 'kill' | 'hurt' | 'reload' | 'empty' | 'pickup' | 'battery' | 'gate' | 'win' | 'death' | 'upgrade' | 'purchase' | 'dash' | 'execute' | 'adrenaline' | 'explosion' | 'sever' | 'enemyCue' | 'enemyWarning' | 'enemyAttack' | 'step' | 'combo' | 'comboBreak' | 'power' | 'levelUp' | 'xp' | 'propHit' | 'parasite' | 'bossPhase';
 export type HitPart = 'body' | 'segment' | 'leg' | 'abdomen' | 'horn' | 'wing' | 'arm';
 export interface AttackIdentity {sourceId:number;shotId:number;weapon?:WeaponId;isCritical:boolean}
 export interface HitResult extends AttackIdentity {targetId:number;part:HitPart;isArmored:boolean;isLethal:boolean;damage:number}

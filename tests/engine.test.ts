@@ -235,3 +235,9 @@ test('boss music pressure rises with health phase',()=>{
   assert.ok((phase2.rhythm??0)>0);assert.equal(phase2.frenzy,undefined);
   boss.hp=Math.floor(boss.maxHp*0.2);assert.ok((bossMusicPressure(run.snapshot,'worm').frenzy??0)>0);
 });
+
+test('combo break uses the low combo cue',()=>{
+  const {played,sounds}=soundSpy();
+  sounds.consume(new GameSession().getSnapshot(),[{type:'comboBreak',x:0,z:0,value:6}]);
+  assert.deepEqual(played,['combo']);
+});

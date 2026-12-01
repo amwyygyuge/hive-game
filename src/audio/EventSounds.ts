@@ -78,6 +78,7 @@ export class EventSounds {
       case 'execute': this.options.player.play({ id: 'execute', position: event, range: 18, gain: 1.1, priority: 5 }); break;
       case 'sever': this.options.player.play({ id: 'sever', position: event, range: 22, gain: 0.8, priority: 4 }); break;
       case 'combo': this.options.player.play({ id: 'combo', gain: 0.7, rate: semitones((event.value ?? 10) >= 50 ? 7 : (event.value ?? 10) >= 25 ? 4 : 0), priority: 4 }); break;
+      case 'comboBreak': this.options.player.play({ id: 'combo', gain: 0.45, rate: semitones(-7), priority: 3 }); break;
     }
   }
   private shot(event: GameEvent, snapshot: GameSnapshot): void {

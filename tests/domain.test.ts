@@ -336,3 +336,12 @@ test('sever events carry the severed part for world labels',()=>{
   run.combat.damage.hit({enemy:crab,amount:40,point:{x:crab.x+1,z:crab.z}});
   assert.equal(events.find(event=>event.type==='sever')?.part,'leg');
 });
+
+test('combo window expiry emits one break event with the lost count',()=>{
+  const events:GameEvent[]=[];const run=new Run(321,{id:0,events});run.snapshot.phase='playing';
+  for(let index=0;index<5;index++) run.progression.kill();
+  run.progression.step(RULES.comboWindow+0.1);
+  assert.deepEqual(events.filter(event=>event.type==='comboBreak').map(event=>event.value),[5]);
+  run.progression.step(RULES.comboWindow+0.1);
+  assert.equal(events.filter(event=>event.type==='comboBreak').length,1);
+});

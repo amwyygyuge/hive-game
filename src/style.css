@@ -234,6 +234,7 @@ kbd { font: 10px monospace; border: 1px solid #5f746859; background: #11201c75; 
 .world-impact.pickup { color: #ddcd9c; font-size: 13px; }
 .world-impact.xp { color: #78aaa6; font-size: 12px; }
 .world-impact.sever { color: #e7b07a; font-size: 13px; }
+.world-impact.combo { color: #c78478; font-size: 13px; }
 .boss-hud { position: absolute; top: 245px; left: 50%; width: 320px; transform: translateX(-50%); padding: 12px 16px; background: #0a1318cf; border-top: 1px solid #d56d6199; }
 .boss-hud strong { display: block; font-size: 14px; letter-spacing: .12em; }
 .boss-hud span { display: block; color: #d4a29b; font-size: 10px; margin: 8px 0; }

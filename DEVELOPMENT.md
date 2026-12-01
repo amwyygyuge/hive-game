@@ -275,6 +275,7 @@ stateDiagram-v2
 - 设置面板新增“减少动态效果”，独立于系统 `prefers-reduced-motion`；开启后在 `#app` 上禁用 CSS 动画/过渡，并让 `WeaponFeedback` 关闭震动与顿帧，状态持久化到本地偏好。
 - 设置面板新增“声音可视化”：`SoundCueIndicator` 把 `enemyWarning / enemyAttack` 映射为屏幕边缘方向标记（预警红、攻击金），默认关闭；方向角与受伤弧共用 `screenEdgeAngle`，不再各写一套 atan2。
 - 购买与强化成功后写 `Run.message`（“武器已装备 / 补给已到账 / 强化已生效”），由现有 HUD 消息通道显示；失败路径仍用错误消息，不新增第二套提示状态。
+- Boss HUD 独立于 `#hud` 挂到画面顶部（`top: 8px`、`z-index: 13`），仅在 `phase === playing` 且 Boss 在范围内显示；开门倒计时下移到 `232px`，避免两个顶部条重叠。
 
 ## 10. 正式音频替换示例
 

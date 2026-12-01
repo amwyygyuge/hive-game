@@ -179,11 +179,10 @@ export class GameHud {
         <section class="vitals"><div class="health-line"><span>生命体征</span><strong data-hud="health"></strong></div><div class="meter health-meter"><i data-hud="health-bar"></i></div><div class="xp-line"><span data-hud="level"></span><div class="meter xp-meter"><i data-hud="xp-bar"></i></div><span data-hud="xp"></span></div><div class="ability-line"><span data-hud="dash"></span><span data-hud="adrenaline"></span></div></section>
         <section class="weapon-hud" data-hud="weapon-panel"><p data-hud="weapon"></p><div><strong data-hud="ammo"></strong><span data-hud="reserve"></span></div><div class="reload-meter" data-hud="reload-meter" hidden><i data-hud="reload-bar"></i></div><small data-hud="reload"></small><span class="wallet" data-hud="coins"></span></section>
         <section class="combo-hud" data-hud="combo" hidden><span data-hud="combo-text"></span><div class="meter combo-meter"><i data-hud="combo-bar"></i></div></section>
-        <section class="boss-hud" data-hud="boss" hidden><strong data-hud="boss-name"></strong><span data-hud="boss-state"></span><div class="meter"><i data-hud="boss-bar"></i></div></section>
         <section class="countdown-hud" data-hud="countdown" hidden><span data-hud="countdown-number">30</span><em data-hud="countdown-wave"></em><small>SECONDS TO EXTRACTION</small><div class="meter"><i data-hud="countdown-bar"></i></div></section>
         <p class="interaction-hint" data-hud="hint"></p><p class="game-message" data-hud="message" role="status"></p>
         <footer class="key-strip"><span><kbd>WASD</kbd> 移动</span><span><kbd>R</kbd> 换弹</span><span><kbd>空格</kbd> 冲刺</span><span><kbd>E</kbd> 交互</span><span><kbd>F</kbd> 处决</span><span><kbd>Q</kbd> 慢动作</span><span><kbd>Esc</kbd> 暂停</span></footer>
-      </div><div id="overlay"></div>`;
+      </div><section class="boss-hud" data-hud="boss" hidden><strong data-hud="boss-name"></strong><span data-hud="boss-state"></span><div class="meter"><i data-hud="boss-bar"></i></div></section><div id="overlay"></div>`;
   }
 
   reportAudioError(error: unknown): void {
@@ -358,7 +357,7 @@ export class GameHud {
   }
 
   private updateBoss(snapshot:GameSnapshot):void {
-    const boss=snapshot.enemies.find(enemy=>!enemy.isDead&&isBossKind(enemy.kind)&&Math.hypot(enemy.x-snapshot.player.x,enemy.z-snapshot.player.z)<BOSS_HUD_RANGE);
+    const boss=snapshot.phase==='playing'?snapshot.enemies.find(enemy=>!enemy.isDead&&isBossKind(enemy.kind)&&Math.hypot(enemy.x-snapshot.player.x,enemy.z-snapshot.player.z)<BOSS_HUD_RANGE):undefined;
     if(!boss) {this.elements.boss.hidden=true;this.displayedBossPhase=0;return;}
     this.elements.boss.hidden=false;
     this.elements['boss-name'].textContent=BOSS_PHASE_EVENTS[boss.kind]??'首领';

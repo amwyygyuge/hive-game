@@ -10,6 +10,10 @@ export interface LandmarkTheme {
 
 export type GroundMaterial = 'biomass' | 'metal' | 'rock';
 
+/** Shader-side motion families; numeric so the floor material can switch without a string uniform. */
+export const FLOOR_MOTION = { none: 0, biomass: 1, metal: 2, rock: 3 } as const;
+export type FloorMotion = typeof FLOOR_MOTION[keyof typeof FLOOR_MOTION];
+
 /** Per-zone floor response; generic zones fall back to the material's shared profile in DistrictSurface. */
 export interface ZoneFloorProfile {
   readonly tint: number;
@@ -19,6 +23,7 @@ export interface ZoneFloorProfile {
   readonly metalnessScale: number;
   readonly envMapIntensity: number;
   readonly wetnessScale: number;
+  readonly motion: FloorMotion;
 }
 
 /** Authored visual identity for a district zone; the sample set covers west hive, east reactor and north mine. */
@@ -43,7 +48,7 @@ export const ZONE_THEMES: Readonly<Record<number, ZoneTheme>> = {
     buildingTint: 0xd0f4d8,
     floorProfile: {
       tint: 0xdff0d8, detailTileMeters: 4.5, detailScale: 1.3, roughnessScale: 1.02,
-      metalnessScale: 1, envMapIntensity: 0.9, wetnessScale: 1.15,
+      metalnessScale: 1, envMapIntensity: 0.9, wetnessScale: 1.15, motion: FLOOR_MOTION.biomass,
     },
     landmark: { x: -36, z: -20, height: 7.07, color: 0x54ff8a, label: '巢母丘' },
   },
@@ -56,7 +61,7 @@ export const ZONE_THEMES: Readonly<Record<number, ZoneTheme>> = {
     buildingTint: 0xf6e0c6,
     floorProfile: {
       tint: 0xffe4cf, detailTileMeters: 8, detailScale: 1.7, roughnessScale: 0.88,
-      metalnessScale: 1.3, envMapIntensity: 1.3, wetnessScale: 0.95,
+      metalnessScale: 1.3, envMapIntensity: 1.3, wetnessScale: 0.95, motion: FLOOR_MOTION.metal,
     },
     landmark: { x: 34, z: -6, height: 9.35, color: 0xff8440, label: '冷却塔' },
   },
@@ -69,7 +74,7 @@ export const ZONE_THEMES: Readonly<Record<number, ZoneTheme>> = {
     buildingTint: 0xf8d0c4,
     floorProfile: {
       tint: 0xd8d6d2, detailTileMeters: 5.2, detailScale: 1.2, roughnessScale: 1.04,
-      metalnessScale: 1, envMapIntensity: 0.8, wetnessScale: 0.65,
+      metalnessScale: 1, envMapIntensity: 0.8, wetnessScale: 0.65, motion: FLOOR_MOTION.rock,
     },
     landmark: { x: -14, z: -70, height: 14.65, color: 0xff5a3c, label: '井架' },
   },

@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { BuildingView, StreetView, Vec2, ZoneView } from '../contracts';
 import { indices, Random } from '../domain/math';
-import { ZONE_THEMES, zoneGroundMaterial } from '../domain/ZoneThemes';
+import { FLOOR_MOTION, ZONE_THEMES, zoneGroundMaterial } from '../domain/ZoneThemes';
 import { applyFloorLampLightmap, type LampLightmapUniforms, type VisibilityUniforms } from './MaterialEffects';
 import type { ProceduralTextures } from './ProceduralTextures';
 
@@ -113,6 +113,7 @@ export class DistrictSurface {
         macro: options.textures.floorMacro,
         wetness: profile?.wetnessScale ?? 1,
         packedRoughness: true,
+        motion: profile?.motion ?? FLOOR_MOTION.none,
         detail: {
           normalMap: surface.detailNormalMap,
           albedoMap: surface.detailAlbedoMap,

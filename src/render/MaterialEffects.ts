@@ -76,6 +76,7 @@ varying vec2 vLampUv;
 uniform sampler2D macroMap;
 uniform float floorWetness;
 uniform float floorPackedRoughness;
+uniform float floorMotion;
 ${LAMP_GLSL_COMMON}
 ${VISIBILITY_GLSL}`;
 // Display-space albedo and roughness response to the map-wide grime/wetness channels. Wet patches catch the flashlight
@@ -125,6 +126,14 @@ const FLOOR_DETAIL_NORMAL = `vec3 detailNormal = texture2D(detailNormalMap, vMap
 detailNormal.xy *= detailNormalStrength;
 float floorRipple = sin(vMapUv.x * 96.0 + lampTime * 2.0) * sin(vMapUv.y * 88.0 - lampTime * 1.6);
 detailNormal.xy += vec2(floorRipple) * floorWet * ${FLOOR_WET_RIPPLE_STRENGTH};
+if (floorMotion > 1.5 && floorMotion < 2.5) {
+  float floorHeat = sin(vMapUv.x * 140.0 + lampTime * 2.4) * sin(vMapUv.y * 110.0 - lampTime * 1.9);
+  detailNormal.xy += vec2(floorHeat) * 0.018 * (1.0 - floorWet * 0.35);
+}
+if (floorMotion > 2.5) {
+  float floorSeep = sin(vMapUv.x * 28.0 - lampTime * 0.4) * sin(vMapUv.y * 32.0 + lampTime * 0.33);
+  detailNormal.xy += vec2(floorSeep) * 0.012 * (0.45 + floorWet * 0.55);
+}
 normal = normalize(normal + tbn * vec3(detailNormal.xy, 0.0));`;
 
 const FLOOR_DETAIL_ROUGHNESS = `float detailRoughness = detailAlbedoSample.g;
@@ -138,7 +147,11 @@ reflectedLight.directDiffuse *= playerVis;
 reflectedLight.indirectDiffuse *= playerVis;
 reflectedLight.directSpecular *= playerVis;
 reflectedLight.indirectSpecular *= playerVis;
-reflectedLight.indirectDiffuse += lampPool(vLampUv, 1.0) * playerVis * BRDF_Lambert(diffuseColor.rgb);`;
+reflectedLight.indirectDiffuse += lampPool(vLampUv, 1.0) * playerVis * BRDF_Lambert(diffuseColor.rgb);
+if (floorMotion > 0.5 && floorMotion < 1.5) {
+  float floorPulse = 0.5 + 0.5 * sin(lampTime * 1.7 + vMapUv.x * 26.0 + vMapUv.y * 21.0);
+  totalEmissiveRadiance += vec3(0.02, 0.055, 0.015) * floorPulse * (0.35 + 0.65 * detailAlbedo) * (1.0 - floorWet);
+}`;
 const FLOOR_VERTEX_MAIN_INJECT = `#include <begin_vertex>
 vec4 lampWorld = modelMatrix * vec4(transformed, 1.0);
 vLampUv = (lampWorld.xz - lampMapMin) / lampMapSize;`;
@@ -213,7 +226,7 @@ export function applyFacadeLampLightmap(material: MeshStandardMaterial, options:
 }
 
 /** Adds the baked lamp pools to a floor material; optional detail maps add tiled micro-normal and roughness. */
-export function applyFloorLampLightmap(material: MeshStandardMaterial, options: { lamp: LampLightmapUniforms; visibility: VisibilityUniforms; macro: Texture; wetness?: number; packedRoughness?: boolean; detail?: FloorDetailOptions }): void {
+export function applyFloorLampLightmap(material: MeshStandardMaterial, options: { lamp: LampLightmapUniforms; visibility: VisibilityUniforms; macro: Texture; wetness?: number; packedRoughness?: boolean; motion?: number; detail?: FloorDetailOptions }): void {
   const { lamp, visibility, detail } = options;
   const fragmentCommon = detail ? `${LAMP_FRAGMENT_INJECT}\n${FLOOR_DETAIL_COMMON}` : LAMP_FRAGMENT_INJECT;
   const mapInject = detail ? `${FLOOR_MAP_INJECT}\n${FLOOR_DETAIL_ALBEDO}` : FLOOR_MAP_INJECT;
@@ -232,6 +245,7 @@ export function applyFloorLampLightmap(material: MeshStandardMaterial, options: 
     shader.uniforms.macroMap = { value: options.macro };
     shader.uniforms.floorWetness = { value: options.wetness ?? 1 };
     shader.uniforms.floorPackedRoughness = { value: options.packedRoughness ? 1 : 0 };
+    shader.uniforms.floorMotion = { value: options.motion ?? 0 };
     if (detail) {
       shader.uniforms.detailNormalMap = { value: detail.normalMap };
       shader.uniforms.detailAlbedoMap = { value: detail.albedoMap };

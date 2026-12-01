@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { ColorGrade } from './ColorGrade';
+import { GroundAmbientOcclusion } from './GroundAmbientOcclusion';
 import { GpuProfiler, type GpuStats } from './GpuProfiler';
 import { VolumetricLight, type VolumetricLightingSources } from './VolumetricLight';
 import type { LampLightmapUniforms, VisibilityUniforms } from './MaterialEffects';
@@ -40,6 +41,7 @@ export class PostProcessingPipeline {
   private bloom: UnrealBloomPass | null = null;
   private output: OutputPass | null = null;
   private grade: ColorGrade | null = null;
+  private ssao: GroundAmbientOcclusion | null = null;
   private readonly size = { width: 1, height: 1 };
   private pixelRatio = 1;
   private readonly probe = new SceneStatsProbe();
@@ -118,6 +120,9 @@ export class PostProcessingPipeline {
     composer.addPass(new GpuTimerMark(this.profiler, 'volumetric'));
     this.volumetric.resize({ width, height });
     composer.addPass(this.volumetric);
+    composer.addPass(new GpuTimerMark(this.profiler, 'ssao'));
+    const ssao = new GroundAmbientOcclusion(this.options.scene, this.options.camera, width, height);
+    composer.addPass(ssao);
     composer.addPass(new GpuTimerMark(this.profiler, 'bloom'));
     const bloom = new UnrealBloomPass(new Vector2(this.size.width, this.size.height), RENDER.bloom.strength, RENDER.bloom.radius, RENDER.bloom.threshold);
     composer.addPass(bloom);
@@ -131,6 +136,7 @@ export class PostProcessingPipeline {
     this.bloom = bloom;
     this.output = output;
     this.grade = grade;
+    this.ssao = ssao;
   }
 
   private releaseComposer(): void {
@@ -138,9 +144,11 @@ export class PostProcessingPipeline {
     this.bloom?.dispose();
     this.output?.dispose();
     this.grade?.dispose();
+    this.ssao?.dispose();
     this.composer = null;
     this.bloom = null;
     this.output = null;
     this.grade = null;
+    this.ssao = null;
   }
 }

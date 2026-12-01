@@ -12,7 +12,7 @@ export type MusicState = 'shallow' | 'deep' | 'alert' | 'combat' | 'shop' | 'wor
 export type SoundId = `gun.${WeaponId}` | `quiet.${WeaponId}` | `reload.${WeaponId}` | `cue.${EnemyKind}` | `alert.${EnemyKind}`
   | 'hit.shell' | 'hit.flesh' | 'armor' | 'death.shell' | 'death.flesh' | 'death.burst' | 'sever' | 'execute'
   | 'hurt' | 'tinnitus' | 'dash' | 'coin' | 'ammo' | 'health' | 'battery' | 'gate' | 'gateOpen' | 'countdown'
-  | 'win' | 'death' | 'upgrade' | 'purchase' | 'combo' | 'adrenaline' | 'explosion' | 'empty' | 'warning' | 'power'
+  | 'win' | 'death' | 'levelUp' | 'upgrade' | 'purchase' | 'combo' | 'adrenaline' | 'explosion' | 'empty' | 'warning' | 'power'
   | 'step.metal' | 'step.concrete' | 'step.slime' | 'heartbeat';
 
 /** Local same-origin OGG replacements only. Music loops must contain four bars at 90 BPM. */

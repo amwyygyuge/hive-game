@@ -214,3 +214,9 @@ test('published hit results cannot change when their source projectile moves',()
   projectile.previous.x=999;projectile.damage=0;projectile.x=999;
   assert.equal(JSON.stringify(event),captured);assert.equal(event.hit?.damage,5);
 });
+
+test('level-up event plays a dedicated confirmation sound',()=>{
+  const {played,sounds}=soundSpy();
+  sounds.consume(new GameSession().getSnapshot(),[{type:'levelUp',x:0,z:0,value:2}]);
+  assert.deepEqual(played,['levelUp']);
+});

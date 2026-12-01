@@ -254,6 +254,7 @@ stateDiagram-v2
 - 冲刺 / 肾上腺素就绪与金币增减由 HUD 边沿检测触发一次 CSS 脉冲；同一帧只消费状态变化，不按 10Hz 重复播放。`prefers-reduced-motion` 同时关闭这些动画。
 - 油桶剩余 HP 低于 50% 时由 `SceneObjects` 做轻微缩放脉冲，提示下一轮伤害可能引爆；这是纯表现，不改变爆炸规则。
 - 升级、结算和商店面板共用 `modal-enter` 入场动画；`prefers-reduced-motion` 下与就绪脉冲一起关闭。
+- `levelUp` 事件在升级瞬间播放独立 `levelUp` 上行铃音，与选完强化后的 `upgrade` 确认音分开；两者不得共用同一听感。
 
 ## 10. 正式音频替换示例
 

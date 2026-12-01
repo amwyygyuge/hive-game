@@ -30,6 +30,7 @@ export class SystemRecipes {
       ['countdown', { duration: 0.18, layers: [tone({ duration: 0.18, frequency: 720, gain: 0.12, attack: 0.008, decay: 0.4 })] }],
       ['win', { duration: 5, layers: [146.83, 185, 220, 293.66].map((frequency) => tone({ duration: 5, frequency, gain: 0.09, attack: 0.15, decay: 5 })) }],
       ['death', { duration: 1.2, layers: [tone({ duration: 1.2, frequency: 65, end: 24, gain: 0.35, attack: 0.01 }), noise({ duration: 0.45, low: 300, gain: 0.3 })] }],
+      ['levelUp', { duration: 1.3, layers: chime({ frequencies: [220, 330, 440, 660, 880], spacing: 0.07, gain: 0.095 }) }],
       ['upgrade', { duration: 1.2, layers: [noise({ duration: 0.12, gain: 0.12, high: 1800 }), ...chime({ frequencies: [293.66, 440, 587.33, 880], spacing: 0.1, gain: 0.1 })] }],
       ['purchase', { duration: 1, layers: [...chime({ frequencies: [1320, 1760, 2200], spacing: 0.06, gain: 0.075 }), ring({ at: 0.4, duration: 0.2, frequency: 780, gain: 0.14 }), noise({ at: 0.5, duration: 0.16, gain: 0.22, low: 3000, high: 500 })] }],
       ['combo', { duration: 0.9, layers: chime({ frequencies: [146.83, 220, 293.66], spacing: 0.055, gain: 0.13 }) }],

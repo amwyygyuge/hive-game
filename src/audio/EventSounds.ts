@@ -71,6 +71,7 @@ export class EventSounds {
       case 'death': this.playEnding('lost'); break;
       case 'win': this.playEnding('won'); break;
       case 'empty': this.options.player.play({ id: 'empty', gain: 0.8, priority: 4 }); break;
+      case 'levelUp': this.options.player.play({ id: 'levelUp', gain: 0.85, priority: 5 }); break;
       case 'upgrade': this.options.player.play({ id: 'upgrade', gain: 0.8, priority: 4 }); break;
       case 'purchase': this.options.player.play({ id: 'purchase', gain: 0.8, priority: 4 }); break;
       case 'dash': this.options.player.play({ id: 'dash', gain: 0.6, priority: 2 }); break;

@@ -4,6 +4,7 @@ import { AssetLibrary, type ModelInstance } from './AssetLibrary';
 import { MODEL } from './config';
 
 const DOOR_PROBE_DISTANCE=0.9;
+const PROP_WARNING={barrelRatio:0.5,scale:0.025,speed:12} as const;
 
 const SIGNAL={battery:0xa7ee70,shop:0xf1ce8b,alarm:0xe95e4f} as const;
 // HDR emissive near the bloom threshold: 1.8 pushed the battery core and gate beacon to clipped white.
@@ -53,6 +54,7 @@ export class SceneObjects {
       item.group.visible=prop.hp>0&&(prop.kind==='door'?this.isDoorInSight(prop,snapshot.player,isVisible):isVisible(prop));
       item.group.rotation.y=prop.kind==='door'?(prop.isActive?0:Math.PI/2):prop.angle;
       if(prop.kind==='door') item.group.scale.set(2.8,1,1);
+      else if(prop.kind==='barrel') item.group.scale.setScalar(prop.hp<=prop.maxHp*PROP_WARNING.barrelRatio?1+Math.sin(snapshot.elapsed*PROP_WARNING.speed)*PROP_WARNING.scale:1);
     }
     for(const pickup of snapshot.pickups) {
       used.add(pickup.id);const item=this.obtain(pickup.id,null,pickup.kind);
